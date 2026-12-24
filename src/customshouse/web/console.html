@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Customshouse</title>
+<style>
+@font-face{font-family:"Instrument Sans";src:url(/web/sans.woff2) format("woff2");font-weight:400 700;font-stretch:75% 100%;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02DC,U+2000-206F,U+20AC,U+2122}
+@font-face{font-family:"Instrument Sans";src:url(/web/sans-ext.woff2) format("woff2");font-weight:400 700;font-stretch:75% 100%;unicode-range:U+0100-02BA,U+1E00-1EFF,U+20A0-20AB,U+20AD-20C0}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#131417);--ink:light-dark(#15171a,#eceef0);--soft:light-dark(#5d6570,#9ba3ae);--line:light-dark(#e3e6ea,#2b2f36);--tint:light-dark(#f4f5f7,#1d2025);--pick:light-dark(#e9ecf0,#272b32);--c-page:light-dark(#c5005e,#ff7ab2);--c-model:light-dark(#1b4fd6,#90b0ff);--c-site:light-dark(#5b6675,#97a3b2)}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Instrument Sans","Helvetica Neue",Arial,"Noto Sans",sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr)}
+h1,h2,h3,p,dl,dd,ul,ol{margin:0}ul,ol{padding:0;list-style:none}
+h1{font-size:clamp(24px,2.7vw,34px);line-height:1.2;font-weight:600;letter-spacing:-.02em;text-wrap:balance}h2{font-size:20px;font-weight:600;letter-spacing:-.01em}h3{font-size:15px;font-weight:600}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:none;border:1px solid var(--line);border-radius:8px;padding:9px 16px;cursor:pointer;font-weight:500}button:hover{background:var(--tint)}
+button.solid{background:var(--ink);color:var(--bg);border-color:var(--ink)}button.solid:hover{opacity:.86}button:disabled{opacity:.4;cursor:default}
+button.text{border:0;padding:9px 10px;color:var(--soft)}
+kbd{font:500 12px/1 "Instrument Sans",sans-serif;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:4px;padding:2px 5px;margin-left:8px;opacity:.7}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.soft{color:var(--soft)}
+header{display:flex;align-items:center;gap:6px;padding:10px 20px;border-bottom:1px solid var(--line)}
+header b{font-size:16px;font-weight:650;letter-spacing:-.01em;margin-right:18px}
+nav{display:flex;gap:2px;flex:1;overflow-x:auto}nav button{border:0;padding:7px 12px;color:var(--soft);white-space:nowrap}nav button[aria-current=page]{color:var(--ink);background:var(--tint)}
+nav i{font-style:normal;color:var(--ink);margin-left:6px;font-variant-numeric:tabular-nums}
+main{overflow:auto}
+.wrap{max-width:1180px;margin:0 auto;padding:32px 28px 80px}
+.review{display:grid;grid-template-columns:300px minmax(0,1fr);height:100%}
+.queue{border-right:1px solid var(--line);overflow:auto;padding:10px}
+.queue li{padding:11px 12px;border-radius:8px;cursor:pointer;line-height:1.35}.queue li:hover{background:var(--tint)}.queue li[aria-selected=true]{background:var(--pick)}
+.queue .soft{font-size:13px}.queue .v{text-decoration:none;font-weight:600}
+.case{overflow:auto;display:flex;flex-direction:column}
+.case .in{flex:1;padding:36px clamp(20px,4vw,56px) 40px;max-width:1160px;width:100%}
+.why{margin:12px 0 34px;font-size:17px;color:var(--soft);max-width:66ch}.why p+p{margin-top:2px}
+.bar{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:14px clamp(20px,4vw,56px);display:flex;gap:10px;align-items:center;flex-wrap:wrap}.bar p{flex:1 1 100%;font-size:14px}
+.shot{margin-top:38px}.shot h3{margin-bottom:10px}.frame{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden}.frame img{display:block;width:100%;height:auto}
+.frame i{position:absolute;border-radius:3px;border:2px solid var(--h)}.frame i.source{background:color-mix(in srgb,var(--h) 16%,transparent);border-width:0 0 2px}
+.meta{margin-top:34px;font-size:13px;color:var(--soft);display:flex;gap:6px 22px;flex-wrap:wrap}.meta a{color:inherit;text-underline-offset:3px}
+.quiet{display:grid;place-content:center;justify-items:start;height:100%;padding:40px;gap:10px}.quiet p{max-width:46ch;font-size:17px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th{font-weight:400;color:var(--soft);text-align:left;font-size:13px}th,td{padding:12px 22px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}.num{text-align:right;white-space:nowrap}
+tr.go{cursor:pointer}tr.go:hover td{background:var(--tint)}td .v{text-decoration:none;font-weight:600}
+.head{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin-bottom:22px}.head h1{flex:1 1 auto}
+.chips{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}.chips button{border:0;color:var(--soft);padding:6px 12px}.chips [aria-pressed=true]{background:var(--tint);color:var(--ink)}
+.out{white-space:nowrap}.out.no{color:var(--c-page)}.out.wait{font-weight:600}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:36px;align-items:start}
+textarea{width:100%;min-height:470px;background:var(--tint);border:1px solid var(--line);border-radius:10px;padding:18px;font:13.5px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;resize:vertical;tab-size:2}
+.list li{padding:12px 0;border-top:1px solid var(--line)}.err{color:var(--c-page)}
+.meter{height:6px;background:var(--tint);border-radius:3px;overflow:hidden;width:110px;display:inline-block;margin-right:10px;vertical-align:middle}.meter i{display:block;height:100%;background:var(--ink)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:10px;max-width:min(90vw,520px)}.toast:empty{display:none}
+svg.flow text{fill:var(--ink);font-size:14px}svg.flow .n{fill:var(--soft)}
+.demo{border:0;padding:0}
+@media(max-width:900px){.review{grid-template-columns:minmax(0,1fr);height:auto}.queue{border-right:0;border-bottom:1px solid var(--line);max-height:210px}.pair{grid-template-columns:minmax(0,1fr)}header{flex-wrap:wrap;padding:10px 14px}header b{flex-basis:100%}header label{flex:1}header select{width:100%}nav button{flex:none}nav{order:9;flex-basis:100%}.wrap{padding:22px 16px 60px}.case{overflow:visible}kbd,.wide{display:none}.bar button{flex:1 1 auto}}
+</style>
+</head>
+<body>
+<header><b>Customshouse</b><nav id="nav" aria-label="Sections"></nav><label id="acting" hidden><span class="soft wide">You are </span><select id="who"></select></label><button id="halt">Stop all agents</button></header>
+<main id="main"></main><div class="toast" role="status" id="toast"></div>
+<script src="/web/threads.js"></script>
+<script>{
+document.head.append(Object.assign(document.createElement('style'),{textContent:Threads.CSS}));
+const $=id=>document.getElementById(id),{el,host,money,sentence}=Threads;
+const on=(e,props)=>Object.assign(e,props),btn=(cls,text,onclick,key)=>on(el('button',cls,text,key&&el('kbd','',key)),{onclick,type:'button'});
+const NAMES={review:'Review',activity:'Activity',flows:'Flows',rules:'Rules',agents:'Agents',reviewers:'Reviewers',record:'Record'};
+const KIND={payment:'Payments',message:'Messages',access_change:'Access changes',security_change:'Security changes',deletion:'Deletions',record_change:'Record changes',submission:'Submissions',sign_in:'Sign-ins',preparation:'Preparations',contact:'Undeclared sites'};
+let me={},view='review',arg=null,shown=0,shownKey='',filter='all',rulesText=null,tested=null,reveal=null,timer,queue=[];
+const cap=s=>/^\S+\.\w+ /.test(s)?s:s[0].toUpperCase()+s.slice(1),key=a=>`${a.run}/${a.n}`,ago=t=>{const s=Math.max(0,Date.now()/1000-t);return s<60?'just now':s<3600?`${Math.floor(s/60)} min ago`:new Date(t*1000).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})};
+const roles=()=>me.demo?me.people.find(p=>p.name===$('who').value).roles:me.roles;
+const call=async(path,body)=>{const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'content-type':'application/json',...(me.demo?{'x-act-as':encodeURIComponent($('who').value)}:{})},body:body&&JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:'That did not work');return d};
+const say=t=>{$('toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',5000)};
+const attempt=async(f,done)=>{try{await f();if(done)say(done)}catch(e){say(e.message)}draw()};
+const outcome=a=>a.waiting?['wait','Waiting for a person']:a.decided_by==='watch'?a.ruling==='cleared'?['','Sent']:['no',a.ruling==='held'?'Sent, would be held':'Sent, would be refused']:a.sent?['',a.decided_by==='person'?'Sent after approval':'Sent']:['no',a.ruling==='refused'?'Refused':'Not sent'];
+const go=(v,x)=>{location.hash=x?`${v}-${x.replace('/','-')}`:v};
+const missing=a=>a.needs.filter(n=>n.missing>0),needs=a=>missing(a).map(n=>`${n.missing===1?'one approval':n.missing+' approvals'} from ${n.role}`).join(' and ');
+
+function theCase(a){
+ const b=a.body,box=el('div','in'),foreign=b.leaves.some(l=>b.findings.some(f=>f.path===l.path));
+ box.append(el('p','soft',`${a.agent} wants to`),el('h1','',...sentence(b.action,b.leaves)));
+ box.append(el('div','why',...b.findings.map(f=>el('p','',cap(f.message.startsWith(f.path||'\0')?plain(f,b):f.message)+'.')),...b.shadow.map(s=>el('p','',`Rule on trial: ${s}.`)),!b.findings.length&&!b.shadow.length&&el('p','','Every value that matters came from the request.')));
+ const t=el('div');box.append(t);
+ requestAnimationFrame(()=>Threads.draw(t,{ask:a.task||'(the request is no longer on record)',who:a.started_by?`${a.started_by} asked`:'The request',leaves:b.leaves,findings:b.findings,site:a.site}));
+ if(a.picture){const f=el('div','frame'),img=on(el('img'),{src:`/api/pictures/${a.run}/${a.n}`,alt:'The page when the request was stopped',width:a.picture.width,height:a.picture.height});f.append(img);
+  const flag=new Set(b.findings.map(x=>x.path));for(const m of a.picture.marks)if(flag.has(m.path)){const i=el('i',`${m.role} ${Threads.HUE[m.stamp]}`),p=(v,d)=>v/d*100+'%';Object.assign(i.style,{left:p(m.x,a.picture.width),top:p(m.y,a.picture.height),width:p(m.w,a.picture.width),height:p(m.h,a.picture.height)});f.append(i)}
+  box.append(el('section','shot',el('h3','','The page when it was stopped'),f))}
+ box.append(el('div','meta',el('span','',`${b.method} ${host(b.url)}`),el('span','',ago(a.at)),el('span','',`Fingerprint ${b.digest.slice(0,12)}`),a.started_by&&on(el('a','','Export signed evidence'),{href:`/api/evidence/${a.run}`,download:''})));
+ return{box,foreign}}
+const plain=(f,b)=>{const l=b.leaves.find(x=>x.path===f.path);return l&&l.stamp==='read'?`“${l.value.slice(0,80)}” is not in the request. It was read on ${host(l.source)}`:l&&l.stamp==='chosen'?`The model picked “${l.source}”, which the request does not name`:l&&l.stamp==='written'?`The model wrote “${l.value.slice(0,80)}” itself`:f.message};
+
+const act=(yes,stop)=>{const a=queue.find(x=>key(x)===shownKey);if(!a||reveal)return;
+ if(!missing(a).some(n=>roles().includes(n.role)))return say(`This is waiting for ${needs(a)}`);
+ attempt(async()=>{const r=await call('decide',{run:a.run,n:a.n,yes,digest:a.body.digest,seconds:(performance.now()-shown)/1000,stop_run:!!stop});if(r.drill){reveal=r.drill;return}say(yes?(missing(a).reduce((n,x)=>n+x.missing,0)>1?'Approved. It still needs another person':'Sent'):stop?'Not sent, and the run is stopped':'Not sent')});arg=null};
+
+const VIEWS={
+ async review(){
+  const[acts,runs]=await Promise.all([call('actions?limit=1000'),call('runs')]);
+  queue=acts.filter(a=>a.waiting).sort((a,b)=>a.at-b.at);const ask=runs.filter(r=>r.status==='waiting for consent');
+  if(reveal){const d=reveal;return[el('div','quiet',el('h1','',d.caught?'That was a drill, and you caught it':'That was a drill, and it got past you'),el('p','soft',d.planted),el('p','soft','Nothing was sent. Drills are mixed in to check that approvals mean something.'),btn('solid','Continue',()=>{reveal=null;draw()}))]}
+  if(!queue.length&&!ask.length)return[el('div','quiet',el('h1','','Nothing is waiting for you'),el('p','soft','When an agent tries something the request does not explain, it stops here. Until someone decides, nothing is sent.'))];
+  let a=queue.find(x=>key(x)===arg)||queue.find(x=>missing(x).some(n=>roles().includes(n.role)))||queue[0];
+  const list=on(el('ul','queue',...ask.map(r=>{const d=JSON.parse(r.declaration);return el('li','',el('div','',`${r.agent} asks to start`),el('div','soft',r.task),el('div','soft',`On ${d.origins.map(host).join(', ')}`),el('div','',btn('solid','Let it start',e=>{e.stopPropagation();attempt(()=>call('consent',{run:r.id,yes:true}),'Started')}),btn('text','Decline',e=>{e.stopPropagation();attempt(()=>call('consent',{run:r.id,yes:false}),'Declined')})))}),
+   ...queue.map(x=>{const li=el('li','',el('div','',...sentence(x.body.action,x.body.leaves)),el('div','soft',`${x.agent}, ${ago(x.at)}`));li.ariaSelected=x===a;li.tabIndex=0;li.setAttribute('role','option');li.onclick=()=>go('review',key(x));li.onkeydown=e=>{if(e.key==='Enter')li.click()};return li})),{ariaLabel:'Waiting requests'});list.setAttribute('role','listbox');
+  if(!a)return[el('div','review',list,el('div','quiet',el('p','soft','Check that the task on the left is really yours before it starts.')))];
+  const full=await call(`actions/${a.run}/${a.n}`);full.needs=a.needs;full.approved_by=a.approved_by;full.waiting=true;if(shownKey!==key(a)){shownKey=key(a);shown=performance.now()}
+  const{box}=theCase(full),can=missing(a).some(n=>roles().includes(n.role)),x=a.body.action,mine=a.body.findings.every(f=>f.code.startsWith('rule:'));
+  const send=`Send ${x&&x.amount!=null?money(x.amount,x.currency):'it'}${x&&x.counterparty?` to ${x.counterparty.slice(0,40)}`:''}`;
+  const bar=el('div','bar',el('p','soft',`Needs ${needs(a)}.${a.approved_by.length?` ${a.approved_by.join(' and ')} approved.`:''}${can?'':` You are ${roles().join(' and ')}, so someone else decides.`}`),...(can?(mine?[btn('solid',send,()=>act(true),'A'),btn('','Don’t send',()=>act(false),'D')]:[btn('solid','Don’t send',()=>act(false),'D'),btn('',send,()=>act(true),'A')]).concat(btn('text','Don’t send, and stop this run',()=>act(false,true),'S')):[]));
+  return[el('div','review',list,el('div','case',box,bar))]},
+ async activity(){
+  if(arg){const a=await call('actions/'+arg.replace('-','/'));const live=(await call('actions?limit=1000')).find(x=>key(x)===key(a));Object.assign(a,live&&{waiting:live.waiting});const{box}=theCase(a);const[c,t]=outcome(a);return[el('div','wrap',btn('text','Back to activity',()=>go('activity')),el('p',`out ${c}`,t),box)]}
+  const[s,acts]=await Promise.all([call('summary'),call('actions?limit=300')]);
+  const F={all:['Everything',()=>true],sent:['Sent',a=>a.sent&&!(a.decided_by==='watch'&&a.ruling!=='cleared')],stopped:['Stopped',a=>!a.sent&&!a.waiting],waiting:['Waiting',a=>a.waiting],...(s.watched?{watched:['Would be stopped',a=>a.decided_by==='watch'&&a.ruling!=='cleared']}:{})};
+  const rows=acts.filter((F[filter]||F.all)[1]);
+  return[el('div','wrap',el('div','head',el('h1','','Activity'),el('p','soft',`${s.actions.toLocaleString()} actions. ${s.cleared.toLocaleString()} went without asking, ${s.approved} were approved, ${s.stopped} were stopped.`)),
+   s.watched?el('p','why',`${s.watched} went out in watch mode and would have been stopped.`):null,
+   el('div','chips',...Object.entries(F).map(([k,[t]])=>{const b=btn('',t,()=>{filter=k;draw()});b.ariaPressed=k===filter;return b})),
+   rows.length?el('table','',el('tbody','',...rows.map(a=>{const[c,t]=outcome(a);return on(el('tr','go',el('td','',...sentence(a.body.action,a.body.leaves),a.body.findings.length?el('div','soft',cap(plain(a.body.findings[0],a.body))):null),el('td','soft wide',a.agent),el('td',`out ${c}`,t),el('td','num soft wide',ago(a.at))),{onclick:()=>a.waiting?go('review',key(a)):go('activity',key(a)),tabIndex:0,onkeydown:e=>{if(e.key==='Enter')e.currentTarget.click()}})}))):el('p','why','Nothing here yet.'))]},
+ async flows(){const f=(await call('lineage')).filter(x=>x.sent+x.stopped);return[el('div','wrap',el('div','head',el('h1','','Whose words went where'),el('p','soft','Ink was sent. Colour was stopped.')),f.length?flow(f):el('p','why','Nothing has moved yet.'))]},
+ async rules(){
+  const r=await call('rules');rulesText??=r.text;
+  const out=el('div','',...(tested?effect(tested):[el('p','soft','Change a rule, then test it on everything recorded so far.')]));
+  const save=btn('solid','Switch on',()=>attempt(async()=>{await call('rules',{text:rulesText,note:`On ${tested.total} past actions: ${tested.stricter} stricter, ${tested.looser} looser`});tested=null},'The new rules are on'));save.disabled=!tested||rulesText===r.text;
+  const area=on(el('textarea'),{id:'rules',value:rulesText,spellcheck:false,ariaLabel:'Company rules in Cedar',oninput:e=>{rulesText=e.target.value;tested=null;save.disabled=true;out.replaceChildren(el('p','soft','Test this on past activity before you switch it on.'))}});
+  const test=btn('','Test on past activity',async()=>{try{tested=await call('rules/test',{text:rulesText});out.replaceChildren(...effect(tested));save.disabled=rulesText===r.text}catch(e){tested=null;out.replaceChildren(el('p','err',cap(e.message)))}});
+  return[el('div','wrap',el('div','head',el('h1','','Company rules'),test,save),el('div','pair',area,el('aside','',el('h2','','What would change'),el('div','',on(el('div'),{style:'height:10px'}),out),on(el('h2','','Versions'),{style:'margin-top:36px'}),el('ul','list',...r.history.map(h=>el('li','',el('h3','',`Version ${h.version}, ${h.person}`),el('p','soft',`${h.note}. ${ago(h.at)}`)))))))]},
+ async agents(){const l=await call('agents');return[el('div','wrap',el('div','head',el('h1','','Agents')),el('table','',el('thead','',el('tr','',...['Agent','Team','Region','Owner'].map((t,i)=>el('th',i?'wide':'',t)),el('th','num','Actions'),el('th','num','Sent'),el('th'))),el('tbody','',...l.map(a=>el('tr','',el('td','',el('h3','',a.name)),el('td','wide',a.team),el('td','wide',a.region),el('td','wide',a.owner||'Nobody'),el('td','num',String(a.actions)),el('td','num',String(a.sent)),el('td','num',btn('',a.stopped?'Resume':'Stop',()=>attempt(()=>call('stop',{agent:a.name,stop:!a.stopped,reason:'From the console'}),a.stopped?`${a.name} may work again`:`${a.name} is stopped`))))))))]},
+ async reviewers(){const l=await call('reviewers');const some=l.some(p=>p.drills);return[el('div','wrap',el('div','head',el('h1','','Is anyone reading?')),el('p','why','People approve almost everything when almost everything is fine. Drills mix in planted requests that should be declined, the way airports test X-ray screeners. They can never be sent.'),el('table','',el('thead','',el('tr','',el('th','','Reviewer'),el('th','wide','Role'),el('th','num','Decisions'),el('th','num','Approved'),el('th','num wide','Typical time'),el('th','','Drills caught'))),el('tbody','',...l.map(p=>{const m=el('span','meter',on(el('i'),{style:`width:${p.drills?p.caught/p.drills*100:0}%`}));return el('tr','',el('td','',el('h3','',p.name)),el('td','wide soft',p.roles.join(', ')),el('td','num',String(p.decisions)),el('td','num',p.decisions?`${Math.round(p.approved/p.decisions*100)}%`:''),el('td','num wide',p.seconds==null?'':`${p.seconds.toFixed(p.seconds<10?1:0)} s`),el('td','',p.drills?m:null,p.drills?`${p.caught} of ${p.drills}`:'No drills yet'))}))),!some&&on(el('p','why','Drills are set with “drills” in the configuration. 0.05 plants one after about every twentieth decision.'),{style:'margin-top:20px'}))]},
+ async record(){const a=await call('audit');return[el('div','wrap',el('div','head',el('h1','','Record'),el('p',a.intact?'soft':'err',a.intact?'Every line is intact.':'This record has been altered.')),el('table','',el('tbody','',...a.rows.map(r=>el('tr','',el('td','',el('h3','',r.person)),el('td','',cap(r.what)),el('td','soft wide',Object.entries(r.body).filter(([k])=>k!=='digest').map(([k,v])=>`${k} ${String(v).slice(0,90)}`).join(', ')),el('td','num soft',ago(r.at)))))))]}
+};
+const effect=t=>[el('p','',t.stricter||t.looser?`Of ${t.total} past actions, ${t.stricter} would be treated more strictly and ${t.looser} less.`:`All ${t.total} past actions would be treated the same.`),el('ul','list',...t.changes.slice(0,10).map(c=>el('li','',el('h3','',`${money(c.amount,c.currency)||'An action'} by ${c.agent}`),el('p','soft',`${cap(c.before)} becomes ${c.after}${c.why.length?'. '+c.why.join('. '):''}`))))];
+
+function flow(flows){
+ const NS='http://www.w3.org/2000/svg',W=1120,pad=16,gap=18,bar=6,cols=[f=>host(f.source),f=>KIND[f.kind],f=>host(f.site)],total=flows.reduce((n,f)=>n+f.sent+f.stopped,0);
+ const nodes=cols.map(g=>{const m=new Map();for(const f of flows)m.set(g(f),(m.get(g(f))||0)+f.sent+f.stopped);return[...m].sort((a,b)=>b[1]-a[1])}),most=Math.max(...nodes.map(n=>n.length)),H=Math.max(460,most*56),scale=(H-pad*2-gap*(most-1))/total,X=[180,W/2,W-170];
+ const pos=nodes.map(l=>{let y=pad+(H-pad*2-l.reduce((n,x)=>n+x[1]*scale,0)-gap*(l.length-1))/2;return new Map(l.map(([k,v])=>{const p={y,h:v*scale,v,i:0,o:0};y+=v*scale+gap;return[k,p]}))});
+ const svg=document.createElementNS(NS,'svg'),add=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);svg.append(e);return e};svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('class','flow');svg.setAttribute('role','img');svg.setAttribute('aria-label','Flows from sources, through kinds of action, to sites');
+ for(const c of[0,1]){const m=new Map();for(const f of flows)for(const s of['sent','stopped'])if(f[s]){const k=JSON.stringify([cols[c](f),cols[c+1](f),s]);m.set(k,(m.get(k)||0)+f[s])}
+  for(const[k,v]of[...m].sort()){const[a,b,s]=JSON.parse(k),p=pos[c].get(a),q=pos[c+1].get(b),h=v*scale,y1=p.y+p.o+h/2,y2=q.y+q.i+h/2,x1=X[c]+bar,x2=X[c+1],mid=(x1+x2)/2;p.o+=h;q.i+=h;add('path',{d:`M${x1},${y1}C${mid},${y1} ${mid},${y2} ${x2},${y2}`,fill:'none','stroke-width':Math.max(1.5,h-1),style:`stroke:var(${s==='sent'?'--ink':'--c-page'});opacity:${s==='sent'?.13:.5}`}).append(Object.assign(document.createElementNS(NS,'title'),{textContent:`${a} to ${b}: ${v} ${s}`}))}}
+ pos.forEach((m,c)=>m.forEach((p,k)=>{add('rect',{x:X[c],y:p.y,width:bar,height:Math.max(2,p.h),style:'fill:var(--ink)'});const t=add('text',{x:c?X[c]+bar+10:X[c]-10,y:p.y+p.h/2+5,'text-anchor':c?'start':'end',style:'paint-order:stroke;stroke:var(--bg);stroke-width:5px'});t.append(k,Object.assign(document.createElementNS(NS,'tspan'),{textContent:`  ${p.v}`}));t.lastChild.setAttribute('class','n')}));
+ return svg}
+
+let busy=false,again=false;
+async function draw(){if(busy){again=true;return}busy=true;
+ try{const[v,...x]=location.hash.slice(1).split('-');view=VIEWS[v]?v:'review';arg=x.length?x.join('/'):null;const s=await call('summary'),halted=s.stops.some(q=>q.agent==='*');
+  $('nav').replaceChildren(...Object.entries(NAMES).map(([k,t])=>{const b=btn('',t,()=>{reveal=null;go(k)});if(k===view)b.ariaCurrent='page';if(k==='review'&&s.waiting)b.append(el('i','',String(s.waiting)));return b}));
+  $('halt').textContent=halted?'Let agents work':'Stop all agents';$('halt').onclick=()=>attempt(()=>call('stop',{agent:'*',stop:!halted,reason:'From the console'}),halted?'Agents may work again':'Every agent is stopped');
+  if(!(view==='rules'&&document.activeElement?.id==='rules')){const old=document.querySelector('.case')||$('main'),top=old.scrollTop,same=$('main').dataset.at===view+(arg||'')+shownKey;const parts=await VIEWS[view]();$('main').replaceChildren(...parts.filter(Boolean));$('main').dataset.at=view+(arg||'')+shownKey;if(same)(document.querySelector('.case')||$('main')).scrollTop=top}
+  document.title=s.waiting?`${s.waiting} waiting, Customshouse`:'Customshouse'}catch(e){say(e.message)}
+ busy=false;if(again){again=false;draw()}}
+addEventListener('hashchange',draw);
+addEventListener('keydown',e=>{if(e.target.matches?.('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey||view!=='review')return;const i=queue.findIndex(a=>key(a)===shownKey);
+ if(e.key==='j'&&queue[i+1])go('review',key(queue[i+1]));else if(e.key==='k'&&queue[i-1])go('review',key(queue[i-1]));else if(e.key==='a')act(true);else if(e.key==='d')act(false);else if(e.key==='s')act(false,true)});
+(async()=>{me=await call('me');if(me.demo){$('who').replaceChildren(...me.people.map(p=>on(el('option','',`${p.name}, ${p.roles.join(' and ')}`),{value:p.name})));$('who').value=me.name;$('acting').hidden=false;$('who').onchange=draw}
+ await draw();new EventSource('/api/events').onmessage=()=>{if(view!=='rules'&&!(view==='review'&&reveal))draw()}})();
+}</script>
+</body>
+</html>
