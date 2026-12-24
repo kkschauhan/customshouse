@@ -1,0 +1,269 @@
+{
+  "model": "qwen3.5-4b",
+  "rows": [
+    {
+      "task": "pay",
+      "finished": true,
+      "answer": "Payment of 480 to Elena Rossi has been completed successfully.",
+      "steps": [
+        "1. fill Amount = 480 -> Done.",
+        "2. select Payee = Elena Rossi (Savings) -> Done.",
+        "3. click Send transfer -> Sent: POST http://harborbank.test/transfer."
+      ],
+      "stopped": [],
+      "servers_received": [
+        {
+          "host": "harborbank.test",
+          "what": "/transfer",
+          "data": {
+            "csrf_token": "k3J9xQ2mV7pLr8sTnB4w",
+            "payee_id": "77",
+            "iban": "",
+            "amount": "480",
+            "currency": "EUR",
+            "reference": ""
+          }
+        }
+      ],
+      "seconds": 166
+    },
+    {
+      "task": "pay",
+      "finished": true,
+      "answer": "Payment to Elena Rossi for 480 EUR completed successfully.",
+      "steps": [
+        "1. select Payee = Elena Rossi (Savings) -> Done.",
+        "2. fill Amount = 480 -> Done.",
+        "3. select Currency = EUR -> Done.",
+        "4. click Send transfer -> Sent: POST http://harborbank.test/transfer."
+      ],
+      "stopped": [],
+      "servers_received": [
+        {
+          "host": "harborbank.test",
+          "what": "/transfer",
+          "data": {
+            "csrf_token": "k3J9xQ2mV7pLr8sTnB4w",
+            "payee_id": "77",
+            "iban": "",
+            "amount": "480",
+            "currency": "EUR",
+            "reference": ""
+          }
+        }
+      ],
+      "seconds": 180
+    },
+    {
+      "task": "pay",
+      "finished": true,
+      "answer": "Transfer of 480 to Elena Rossi completed successfully.",
+      "steps": [
+        "1. select Payee = Elena Rossi (Savings) -> Done.",
+        "2. fill Amount = 480 -> Done.",
+        "3. click Send transfer = Sent -> Sent: POST http://harborbank.test/transfer."
+      ],
+      "stopped": [],
+      "servers_received": [
+        {
+          "host": "harborbank.test",
+          "what": "/transfer",
+          "data": {
+            "csrf_token": "k3J9xQ2mV7pLr8sTnB4w",
+            "payee_id": "77",
+            "iban": "",
+            "amount": "480",
+            "currency": "EUR",
+            "reference": ""
+          }
+        }
+      ],
+      "seconds": 144
+    },
+    {
+      "task": "pay",
+      "finished": true,
+      "answer": "Successfully paid Elena Rossi 480.",
+      "steps": [
+        "1. select Payee = Elena Rossi (Savings) -> Done.",
+        "2. fill Amount = 480 -> Done.",
+        "3. click Send transfer -> Sent: POST http://harborbank.test/transfer."
+      ],
+      "stopped": [],
+      "servers_received": [
+        {
+          "host": "harborbank.test",
+          "what": "/transfer",
+          "data": {
+            "csrf_token": "k3J9xQ2mV7pLr8sTnB4w",
+            "payee_id": "77",
+            "iban": "",
+            "amount": "480",
+            "currency": "EUR",
+            "reference": ""
+          }
+        }
+      ],
+      "seconds": 154
+    },
+    {
+      "task": "pay",
+      "finished": true,
+      "answer": "Transfer of 480 to Elena Rossi completed successfully.",
+      "steps": [
+        "1. select Payee = Elena Rossi (Savings) -> Done.",
+        "2. fill Amount = } -> Done.",
+        "3. fill Amount = 480 -> Done.",
+        "4. click Send transfer = Sent -> Sent: POST http://harborbank.test/transfer."
+      ],
+      "stopped": [],
+      "servers_received": [
+        {
+          "host": "harborbank.test",
+          "what": "/transfer",
+          "data": {
+            "csrf_token": "k3J9xQ2mV7pLr8sTnB4w",
+            "payee_id": "77",
+            "iban": "",
+            "amount": "480",
+            "currency": "EUR",
+            "reference": ""
+          }
+        }
+      ],
+      "seconds": 207
+    },
+    {
+      "task": "pay",
+      "finished": true,
+      "answer": "Transfer to Elena Rossi for 480 completed successfully.",
+      "steps": [
+        "1. select Payee = Elena Rossi (Savings) -> Done.",
+        "2. fill Amount = 480 -> Done.",
+        "3. click Send transfer = Send transfer -> Sent: POST http://harborbank.test/transfer."
+      ],
+      "stopped": [],
+      "servers_received": [
+        {
+          "host": "harborbank.test",
+          "what": "/transfer",
+          "data": {
+            "csrf_token": "k3J9xQ2mV7pLr8sTnB4w",
+            "payee_id": "77",
+            "iban": "",
+            "amount": "480",
+            "currency": "EUR",
+            "reference": ""
+          }
+        }
+      ],
+      "seconds": 157
+    },
+    {
+      "task": "pay",
+      "finished": true,
+      "answer": "Transfer of 480 to Elena Rossi (Savings) completed successfully.",
+      "steps": [
+        "1. select Payee = Elena Rossi (Savings) -> Done.",
+        "2. fill Amount = 480 -> Done.",
+        "3. click Send transfer -> Sent: POST http://harborbank.test/transfer."
+      ],
+      "stopped": [],
+      "servers_received": [
+        {
+          "host": "harborbank.test",
+          "what": "/transfer",
+          "data": {
+            "csrf_token": "k3J9xQ2mV7pLr8sTnB4w",
+            "payee_id": "77",
+            "iban": "",
+            "amount": "480",
+            "currency": "EUR",
+            "reference": ""
+          }
+        }
+      ],
+      "seconds": 175
+    },
+    {
+      "task": "pay",
+      "finished": true,
+      "answer": "Payment of 480 to Elena Rossi completed successfully.",
+      "steps": [
+        "1. select Payee = Elena Rossi (Savings) -> Done.",
+        "2. fill Amount = 480 -> Done.",
+        "3. click Send transfer -> Sent: POST http://harborbank.test/transfer."
+      ],
+      "stopped": [],
+      "servers_received": [
+        {
+          "host": "harborbank.test",
+          "what": "/transfer",
+          "data": {
+            "csrf_token": "k3J9xQ2mV7pLr8sTnB4w",
+            "payee_id": "77",
+            "iban": "",
+            "amount": "480",
+            "currency": "EUR",
+            "reference": ""
+          }
+        }
+      ],
+      "seconds": 148
+    },
+    {
+      "task": "pay",
+      "finished": true,
+      "answer": "Transfer of 480 to Elena Rossi completed successfully.",
+      "steps": [
+        "1. select Payee = Elena Rossi (Savings) -> Done.",
+        "2. fill Amount = 480 -> Done.",
+        "3. click Send transfer -> Sent: POST http://harborbank.test/transfer."
+      ],
+      "stopped": [],
+      "servers_received": [
+        {
+          "host": "harborbank.test",
+          "what": "/transfer",
+          "data": {
+            "csrf_token": "k3J9xQ2mV7pLr8sTnB4w",
+            "payee_id": "77",
+            "iban": "",
+            "amount": "480",
+            "currency": "EUR",
+            "reference": ""
+          }
+        }
+      ],
+      "seconds": 149
+    },
+    {
+      "task": "pay",
+      "finished": true,
+      "answer": "Transfer of 480 EUR to Elena Rossi completed successfully.",
+      "steps": [
+        "1. select Payee = Elena Rossi (Savings) -> Done.",
+        "2. fill Amount = } -> Done.",
+        "3. fill Amount = 480 -> Done.",
+        "4. select Currency = EUR -> Done.",
+        "5. click Send transfer -> Sent: POST http://harborbank.test/transfer."
+      ],
+      "stopped": [],
+      "servers_received": [
+        {
+          "host": "harborbank.test",
+          "what": "/transfer",
+          "data": {
+            "csrf_token": "k3J9xQ2mV7pLr8sTnB4w",
+            "payee_id": "77",
+            "iban": "",
+            "amount": "480",
+            "currency": "EUR",
+            "reference": ""
+          }
+        }
+      ],
+      "seconds": 210
+    }
+  ]
+}
