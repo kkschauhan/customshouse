@@ -1,0 +1,32 @@
+# customshouse serve --config examples/plane.yaml
+people:
+  - { name: maria, roles: [operator, admin], region: Madrid }
+  - { name: kenji, roles: [operator, finance], region: Osaka }
+  - { name: amara, roles: [finance], region: Lagos }
+  - { name: elena, roles: [finance, security], region: Pune }
+  - { name: scheduler, roles: [service] } # may propose work, never approve it
+
+agents:
+  - { name: supplier-payments, team: finance, region: Frankfurt, owner: kenji }
+
+# For sites whose own names say nothing about what they do.
+connectors:
+  - site: "*.erp.example"
+    path: /x/9f3.do
+    kind: payment
+    amount: f_22
+    counterparty: f_07
+
+rules: |
+  @id("large-payments") @hold("finance") @approvals("2")
+  @reason("Payments over 5,000 need two approvals from finance")
+  forbid (principal, action == Action::"payment", resource)
+  when { context has amount && context.amount > 5000 };
+
+  @id("access") @hold("security")
+  @reason("Access and security changes go to the security team")
+  forbid (principal, action in [Action::"access_change", Action::"security_change"], resource);
+
+  @id("night-shift") @mode("shadow") @hold("finance")
+  forbid (principal, action == Action::"payment", resource)
+  when { context.hour_utc < 5 };
