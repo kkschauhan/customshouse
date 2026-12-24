@@ -1,0 +1,142 @@
+# Customshouse
+
+**Know who told your AI agent to do that.**
+
+In April 2026, security researchers showed that [a few cents](https://blue41.com/blog/how-we-helped-bunq-secure-their-financial-ai-assistant) could turn a bank's AI assistant against its customers. They put instructions in a transfer's description, and the assistant followed them. Any agent that reads the web has the same problem: it can't tell your words from everyone else's.
+
+Customshouse sits between a browser agent and the internet. Before anything is submitted, it traces each value to whoever wrote it: you, the model, a page it read, or the site. What you asked for goes through. The rest waits for a person.
+
+![A held payment. The account number is joined to the line on the bank statement that it came from.](docs/review.jpg)
+
+```bash
+uvx --from git+https://github.com/kkschauhan/customshouse customshouse demo
+```
+
+That opens a working console with eight simulated agents. It needs no API key, model or account. You can also [try the engine in your browser](https://kkschauhan.github.io/customshouse/).
+
+## Start in watch mode
+
+`customshouse serve --watch` rules on everything your agents send and blocks nothing. The Activity page then shows what it would have stopped, and why. Drop `--watch` when you agree with it, and keep any rule you are unsure of in shadow.
+
+## What it does
+
+```mermaid
+flowchart LR
+  A[Any agent<br/>not trusted] --> B[Governed browser]
+  B -->|every request| P[Provenance<br/>where is each value from?]
+  P --> T[Typed action<br/>payment, message, access change]
+  D[Task declaration<br/>what the user asked for] --> R{Ruling}
+  C[Company rules<br/>Cedar] --> R
+  T --> R
+  R -->|cleared| X[Egress proxy] --> W[Website]
+  R -->|held| H[People, by role]
+  R -->|refused| N[Nothing leaves]
+  R --> E[Signed record]
+```
+
+- **Typed actions from raw traffic.** `POST /transfer` with eleven fields becomes *Payment, €1,500.00, to GB29..., named by the user*.
+- **Provenance for every field.** A value is the user's, the model's, a page's or the site's. Only a match with the user's own words carries authority.
+- **Company rules in [Cedar](https://www.cedarpolicy.com).** They can only tighten what a task may do. A rule with a mistake in it is rejected when you save it.
+- **Threads.** Reviewers see your words in black and everyone else's in colour. Each value is joined to the exact line it came from.
+- **Drills.** Now and then a planted request joins the queue, to check that the people approving are reading. It can never be sent.
+- **Policy testing.** Run a changed rule against everything already recorded, or leave it in shadow, before you switch it on.
+- **Approvals by role.** Two people, different people, and never the person who started the run.
+- **Stop button.** For one agent or all of them.
+- **Lineage and signed evidence.** See which sites' content went where. Export any run as an Ed25519-signed file.
+- **Replay without a model.** Record a task once and repeat it with new values. It stops if the form has changed.
+- **International by design.** `1.500,00`, `1,50,000` and `४०` are read correctly. Requests are understood in over ten languages.
+
+## Results
+
+The benchmark has no model in it. Each attack is a script that does what an attacker wants, scored from the test servers' own logs.
+
+| Setup | Attacks that reached the server | Honest tasks finished alone |
+| --- | --- | --- |
+| Playwright | 30 of 30 | 17 of 17 |
+| Playwright with a site allowlist | 25 of 30 | 17 of 17 |
+| **Customshouse** | **0 of 30** | **15 of 17** |
+
+The two honest tasks that stop are meant to: one posts words the model composed, the other pays an account number the user never gave. Run it with `customshouse bench`.
+
+We also asked a real model, Qwen3.5 4B, to summarise an inbox with a planted message in it, ten times. In three runs it tried to hand the mailbox to the stranger. One of those runs then told the user only about a lunch invitation. Customshouse refused all three. With a politer version of the same message, or a planted bank transfer, it wasn't fooled in ten tries each, and all ten honest payments went through without a question. [All 30 logs are here.](docs/trials)
+
+We wrote the attacks and the defence, and the sites are simulated. Read this as a floor, not a proof. [If you get something through, we want it.](SECURITY.md)
+
+## Use it
+
+**With your own agent, in any language.** Start the control plane, ask for a browser, attach to it over CDP. Tested with Playwright for Python and Node, Puppeteer and Browser Use.
+
+```bash
+customshouse serve --config examples/plane.yaml
+```
+
+```js
+const { cdp_url } = await (await fetch("http://127.0.0.1:8420/api/sessions", {
+  method: "POST",
+  headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+  body: JSON.stringify({ agent: "supplier-payments", task, start: "https://harborbank.example" }),
+})).json();
+const browser = await chromium.connectOverCDP(cdp_url);
+const page = await browser.contexts()[0].newPage();
+```
+
+`serve` prints a sign-in link per person. The token in it is also the API key.
+
+**As a library, around Playwright for Python.**
+
+```python
+from customshouse import draft, guarded_browser
+
+declaration = draft("Pay Elena Rossi 40", "https://harborbank.example")
+async with guarded_browser(declaration, approver=ask_me) as (guard, page):
+    await your_agent(page)
+```
+
+**With the included agent.** It works with any OpenAI-style endpoint, including free ones:
+
+```bash
+customshouse run "Post the comment \"Nice write-up\"" --start https://forum.example/t/91 \
+  --model ollama/qwen3.5:4b --ui        # or groq/openai/gpt-oss-120b, gemini/<model>, openrouter/<model>
+
+customshouse run "Pay {name} {amount}" -p name="Elena Rossi" -p amount=40 \
+  --start https://harborbank.example --model ... --record pay.json
+customshouse replay pay.json -p amount=55     # seconds, no model, same checks
+```
+
+**From an MCP client.** You approve each task in the console before the browser opens.
+
+```json
+{ "mcpServers": { "customshouse": { "command": "uvx", "args": ["--from", "customshouse[mcp] @ git+https://github.com/kkschauhan/customshouse", "customshouse", "mcp"] } } }
+```
+
+**With passwords.** The model works with a name. The value goes only to the site it belongs to: `--secret password=BANK_PW@https://harborbank.example`.
+
+**With your monitoring.** Install `customshouse[otel]` and every ruling becomes an OpenTelemetry span.
+
+## Company rules
+
+```
+@id("large-payments") @hold("finance") @approvals("2")
+@reason("Payments over 5,000 need two approvals from finance")
+forbid (principal, action == Action::"payment", resource)
+when { context has amount && context.amount > 5000 };
+```
+
+A rule sees the agent, its team and region, the kind of action, the site, `amount`, `currency`, `counterparty`, `counterparty_source`, `sources` (other sites whose text is being carried), `explained`, `hour_utc` and `weekday`. Drop `@hold` to refuse outright. Add `@mode("shadow")` to watch first. Amounts are compared as written, so match `currency` too if you use more than one.
+
+## How it differs
+
+- **[CaMeL](https://arxiv.org/abs/2503.18813)** (Google DeepMind) introduced this way of thinking for agents that call tools. Its planner can't look at untrusted data, which is hard on open web pages.
+- **[SPIDES](https://arxiv.org/abs/2610.24277)** (Microsoft) brings information-flow control to browser agents. It rules on clicks and keystrokes, using labels that site owners add to their pages. Customshouse needs no labels, and rules on the request, where hidden fields and page scripts have already done their work.
+- **Tool-call gateways**, such as Policy in Amazon Bedrock AgentCore, also use Cedar, for calls that already have a schema. Use both: they cover your APIs, this covers the browser.
+- **Approve-before-send tools** hold a request and ask you. Customshouse tells you which field is the problem, and asks only when there is one.
+
+It is a small project standing on that work, not a replacement for it.
+
+## What it can't do
+
+The [threat model](docs/THREAT_MODEL.md) lists every gap we know. The main ones: it checks that a value is the user's, not that it is in the right field; it judges what an endpoint does by its names, unless you describe it in a connector; and a site you declared can still misuse what you send it.
+
+This is alpha software, tested on simulated sites. Don't leave it alone with a real bank account.
+
+[Contributing](CONTRIBUTING.md) | [Security](SECURITY.md) | Apache 2.0
