@@ -20,6 +20,10 @@ That opens a working console with eight simulated agents. It needs no API key, m
 
 [Pay Desk](https://kkschauhan.github.io/customshouse/paydesk/) is the same check inside a web page, for the [Open Agentic Web](https://github.com/cognizant-ai-labs/agentic-web). Your assistant asks suppliers' own agents about a bill, and one of them has been hijacked. [How it works.](https://github.com/kkschauhan/customshouse/tree/main/docs/paydesk)
 
+## A wallet for agents, on Stellar
+
+[Customs Wallet](https://kkschauhan.github.io/customshouse/stellar/) puts the same rule in a smart contract. The agent pays the people you approved, and anyone new is held on the ledger until you say yes, even if the agent has been hijacked. It runs on Stellar's test network. [How it works.](https://github.com/kkschauhan/customshouse/tree/main/stellar)
+
 ## Start in watch mode
 
 `customshouse serve --watch` rules on everything your agents send and blocks nothing. The Activity page then shows what it would have stopped, and why. Drop `--watch` when you agree with it, and keep any rule you are unsure of in shadow.

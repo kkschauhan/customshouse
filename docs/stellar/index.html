@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Customs Wallet: an agent can pay from it, a stranger can’t empty it</title>
+<meta name="description" content="A Stellar wallet for AI agents. The agent pays the people you approved. Anyone new is held on the ledger until you say yes.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101215'/><path d='M8 21c8 0 8-10 16-10' stroke='%23ff4d9d' stroke-width='3.5' fill='none' stroke-linecap='round'/></svg>">
+<link rel="stylesheet" href="../paydesk/styles.css">
+<style>
+.mail{overflow-wrap:anywhere}.waits{border-top:1px solid var(--line);padding:4px 0 20px}.waits h3{margin-top:14px}.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.act{margin:0}.bill .act{margin-bottom:20px}.act.quiet,.acts .act:not(:first-child){background:none;color:var(--ink)}.act:disabled{opacity:.45;cursor:default}
+#start{margin-top:32px}#status{min-height:1.6em;margin-top:18px}#money{margin-bottom:8px}#tried{margin-top:24px;font-size:20px;line-height:1.45}h2+.bill{border-top:1px solid var(--line)}
+.steps{padding-left:1.2em;max-width:66ch}.steps li{margin-top:12px}#waiting{margin-top:8px}
+</style>
+</head>
+<body>
+<div class="w">
+<nav><b>Customs Wallet</b><a href="#try">Try it</a><a href="#attack">Attack it</a><a href="#how">How it works</a><a href="https://github.com/kkschauhan/customshouse/tree/main/stellar">Code</a></nav>
+<h1>Your agent can pay from this wallet. A stranger’s invoice can’t empty it.</h1>
+<p class="lead">The agent pays the people you approved, by itself. Anyone new is held on Stellar until you say yes. The rule lives in the contract, so an agent that has been fooled, or hijacked, still can’t get round it.</p>
+<div id="start"><button class="act" id="open" type="button">Open a test wallet</button><p class="soft" style="margin-top:12px">It takes about half a minute. You need no account and no money: this is Stellar’s test network, and the suppliers are invented.</p></div>
+<p id="status" role="status" aria-live="polite"></p>
+<section class="two" id="try" style="padding-top:28px">
+<div><h2>Bills in the agent’s inbox</h2><div id="bills"></div></div>
+<div id="owner" hidden><h2>Your side</h2><p id="money"></p><h3>Waiting for you</h3><div id="waiting"></div><h3>People you’ve approved</h3><dl id="book"></dl><button class="act quiet" id="stop" type="button">Stop the agent</button></div>
+</section>
+<section id="proof" hidden style="padding-top:40px"><h2>Who wrote this payment?</h2><p id="verdict"></p><div id="threads"></div></section>
+<section id="attack">
+<h2>Now the agent has been hijacked</h2>
+<p>These use the agent’s real key against your real test wallet. The wallet never believes what the agent says. It reads your book.</p>
+<div class="acts" style="margin-top:22px">
+<button class="act quiet" type="button" data-trick="lie" data-needs-wallet disabled>Say you wrote the account</button>
+<button class="act quiet" type="button" data-trick="around" data-needs-wallet disabled>Skip the wallet’s check</button>
+<button class="act quiet" type="button" data-trick="drain" data-needs-wallet disabled>Spend past the budget</button>
+</div>
+<div id="tried" aria-live="polite"><p class="soft">Open a wallet first, then pick one.</p></div>
+</section>
+<section id="how">
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>The wallet is a smart account.</b> The agent’s key can sign two things: <code>pay</code> on this wallet, and transfers of its one token. Nothing else, not even an allowance.</li>
+<li><b>You keep the book.</b> Each payee has one account and a limit, and the agent has a daily budget. If all three fit, the payment goes in one transaction.</li>
+<li><b>Everything else is held, not failed.</b> The contract stores the request, who the agent says wrote the account, and a hash of that sentence. You release it, release and remember, or refuse. It expires after a week.</li>
+<li><b>Plain transfers follow the same book.</b> So it should also work where a payment is just a token transfer, which is how x402 pays. That’s tested with transfers, not yet with a live x402 service.</li>
+</ol>
+<pre>import { Wallets } from "./wallet.js";
+
+const wallet = await new Wallets(sdk).create({ owner, agent, code, budget: 500 });
+await wallet.approve("Harbor Print", account, 300);           // your key
+
+const answer = await wallet.pay({ name, account, amount, reference });  // the agent’s key
+// { paid: true, tx }  or  { held: 1, tx }</pre>
+</section>
+<section>
+<h2>What it can’t do</h2>
+<p>It can’t tell whether a new payee is honest. It makes sure you decide, once, with the sentence in front of you. An agent can still waste its budget on people you approved. Who wrote the account is what the agent’s side reports, so it helps you decide and never decides for you. The contract has tests but no outside audit, so keep real money out of it for now.</p>
+</section>
+<footer class="soft"><p>Part of <a href="../">Customshouse</a>, which makes the same check for browsers, MCP servers and Python agents. Apache 2.0. Uses the Stellar SDK.</p></footer>
+</div>
+<script src="stellar-sdk.min.js"></script>
+<script src="../threads.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

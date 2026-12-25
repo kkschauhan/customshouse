@@ -1,0 +1,9 @@
+{
+  "name": "customs-wallet",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": { "node": ">=20" },
+  "scripts": { "demo": "node demo/run.js" },
+  "dependencies": { "@stellar/stellar-sdk": "17.5.0" }
+}
