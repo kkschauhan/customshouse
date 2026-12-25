@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "customshouse"
-version = "0.2.0"
+version = "0.3.0"
 description = "Checks what an AI agent is about to do in a browser or through its tools, finds out who wrote each value, and holds the ones you didn't ask for."
 readme = "README.md"
 license = "Apache-2.0"

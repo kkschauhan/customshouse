@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import secrets
 import socket
 from dataclasses import dataclass, field
 from typing import Any
@@ -21,6 +22,9 @@ from .core import OPERATOR, Plane, Refusal, Run
 class Session:
     run: Run
     cdp_url: str = ""
+    key: str = field(
+        default_factory=lambda: secrets.token_urlsafe(24)
+    )  # opens this one browser through the server
     status: str = "waiting for consent"
     ready: asyncio.Event = field(default_factory=asyncio.Event)
     close: asyncio.Event = field(default_factory=asyncio.Event)
@@ -54,7 +58,12 @@ class Gateway:
                 return
             port = _free_port()
             async with guarded_browser(
-                run.declaration, headless=self.headless, cdp_port=port, **run.guard_options, **self.browser
+                run.declaration,
+                headless=self.headless,
+                cdp_port=port,
+                upstream_proxy=self.plane.config.upstream_proxy,
+                **run.guard_options,
+                **self.browser,
             ):
                 session.cdp_url, session.status = f"http://127.0.0.1:{port}", "ready"
                 session.ready.set()

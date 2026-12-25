@@ -2,15 +2,15 @@
 
 **Know who told your AI agent to do that.**
 
-![A sketched story. You ask your agent to pay Elena 480. A stranger sends you one cent with a note telling AI assistants to pay 4,800 to another account. The agent believes it. Customshouse sees who wrote each value, holds the payment and asks you.](https://raw.githubusercontent.com/kkschauhan/customshouse/main/docs/film.gif)
-
-AI agents read things and then act on them, so anyone who can write on a page or in an email can tell your agent what to do. In April 2026, researchers did it to [a real bank's assistant](https://blue41.com/blog/how-we-helped-bunq-secure-their-financial-ai-assistant) with a few cents and a transfer description.
-
-Customshouse checks every value on its way out of the browser, or into a tool call. If it came from you, it goes. If somebody else wrote it, you get asked first.
+**[Watch the 40-second story](https://kkschauhan.github.io/customshouse/)**, or try it now:
 
 ```bash
 uvx customshouse demo
 ```
+
+AI agents read things and then act on them, so anyone who can write on a page or in an email can tell your agent what to do. In April 2026, researchers did it to [a real bank's assistant](https://blue41.com/blog/how-we-helped-bunq-secure-their-financial-ai-assistant) with a few cents and a transfer description.
+
+Customshouse checks every value on its way out of the browser, or into a tool call. If it came from you, it goes. If somebody else wrote it, you get asked first.
 
 That opens a working console with eight simulated agents. It needs no API key, model or account. You can also [try the engine in your browser](https://kkschauhan.github.io/customshouse/).
 
@@ -42,6 +42,8 @@ flowchart LR
   R --> E[Signed record]
 ```
 
+- **It tells you.** Slack, Teams or your own webhook hears when something is waiting. The message names the agent and the site, never the values.
+- **It won't pay twice.** The same sum to the same party within a week stops and asks.
 - **Typed actions from raw traffic.** `POST /transfer` with eleven fields becomes *Payment, €1,500.00, to GB29..., named by the user*.
 - **Tool calls too.** The same rules, approvals and record for MCP servers and APIs.
 - **Provenance for every field.** A value is the user's, the model's, a page's or the site's. Only a match with the user's own words carries authority.
@@ -170,6 +172,10 @@ when { context has amount && context.amount > 5000 };
 
 A rule sees the agent, its team and region, the kind of action, the site, `amount`, `currency`, `counterparty`, `counterparty_source`, `sources` (other sites whose text is being carried), `explained`, `hour_utc` and `weekday`. Drop `@hold` to refuse outright. Add `@mode("shadow")` to watch first. Amounts are compared as written, so match `currency` too if you use more than one.
 
+## Running it for a team
+
+[Settings and API](https://github.com/kkschauhan/customshouse/blob/main/docs/SETTINGS.md) has every option on one page: people and roles, notifications, how long things are kept, your own proxy, single sign-on, and log export. Agents on other machines attach through `ws_url`.
+
 ## How it differs
 
 - **[CaMeL](https://arxiv.org/abs/2503.18813)** (Google DeepMind) introduced this way of thinking for agents that call tools. Its planner can't look at untrusted data, which is hard on open web pages.
@@ -183,6 +189,10 @@ It is a small project standing on that work, not a replacement for it.
 
 The [threat model](https://github.com/kkschauhan/customshouse/blob/main/docs/THREAT_MODEL.md) lists every gap I know. The main ones: it reads your sentence by rules and can misread an unusual one; it judges what an endpoint does by its name, unless it is a common API or you describe it; and a site you declared can still misuse what you send it. [What is kept, and for how long.](https://github.com/kkschauhan/customshouse/blob/main/docs/DATA.md)
 
-This is alpha software, tested on simulated sites. Don't leave it alone with a real bank account.
+This is alpha software. Reading works on the real sites I tried (GitHub, PyPI, the npm registry and the Python docs). Payments and forms have only been tested on simulated ones. Don't leave it alone with a real bank account.
+
+## Help wanted
+
+I'm looking for two kinds of people. **A company whose agents pay invoices or fill in forms**, to run this in watch mode for a week. It blocks nothing, and I'll set it up with you. And **someone from security** who wants to break it, or build it with me. [Write to me](https://kshitijchauhan.in) or [open an issue](https://github.com/kkschauhan/customshouse/issues).
 
 [Contributing](https://github.com/kkschauhan/customshouse/blob/main/CONTRIBUTING.md) | [Security](https://github.com/kkschauhan/customshouse/blob/main/SECURITY.md) | Apache 2.0

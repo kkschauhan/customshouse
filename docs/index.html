@@ -8,7 +8,7 @@
 <link rel="canonical" href="https://kkschauhan.github.io/customshouse/">
 <meta property="og:title" content="Know who told your AI agent to do that">
 <meta property="og:description" content="An open-source checkpoint between browser agents and the internet.">
-<meta property="og:image" content="https://kkschauhan.github.io/customshouse/card.jpg">
+<meta property="og:image" content="https://kkschauhan.github.io/customshouse/review.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 28V13L16 4l12 9v15z' fill='none' stroke='%23c5005e' stroke-width='3.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preload" href="hand.woff2" as="font" type="font/woff2" crossorigin>
@@ -62,6 +62,7 @@ footer{margin-top:clamp(76px,8.5vw,124px);padding-block:26px 44px;border-top:1px
 @media(max-width:640px){body{font-size:17px}.w{padding-inline:18px}nav{gap:18px;padding-block:16px 18px}.open{margin-top:18px}.film{margin-inline:-8px}.cap{padding-inline:8px}.seg{padding-inline:8px}.lead p{font-size:19px}.atk{columns:1}.ten{gap:6px}summary{font-size:19px}.wild tr{display:block;border-top:1px solid var(--line);padding:12px 0}.wild td,.wild td:first-child{display:block;border:0;padding:0;width:auto}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
 .dojo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:24px 56px;align-items:start;margin:32px 0 60px}.dojo p{margin:0}.dojo .big{font-size:clamp(26px,3vw,38px);line-height:1.15;letter-spacing:-.02em;text-wrap:balance}@media(max-width:760px){.dojo{grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:40px}}
+.want .reach{margin-top:28px;font-size:20px;font-weight:600}
 </style>
 </head>
 <body>
@@ -79,7 +80,8 @@ footer{margin-top:clamp(76px,8.5vw,124px);padding-block:26px 44px;border-top:1px
 
 <section class="w real"><h2>It worked on a real bank’s assistant</h2>
 <div><p>In April 2026 two researchers at Blue41 showed what a couple of cents could do at bunq, a European bank with more than 20 million users. They wrote instructions into the description of a transfer. Asked about recent transactions, bunq’s assistant read them and passed on a phishing message, inside the bank’s own app. <a href="https://blue41.com/blog/how-we-helped-bunq-secure-their-financial-ai-assistant">It was a controlled test, and bunq closed the hole.</a></p>
-<p>A month earlier, Palo Alto Networks’ Unit 42 had listed orders for AI agents <a href="https://unit42.paloaltonetworks.com/ai-agent-prompt-injection/">hidden in live websites</a>.</p></div>
+<p>In October, Sublime Security caught <a href="https://sublime.security/blog/invoice-fraud-campaign-adds-prompt-injection-aimed-at-email-ai-agents/">fraudsters doing it for real</a>. A fake invoice for about $88,000 went out to finance controllers, with an invisible line telling their AI assistants to forward it to accounts payable.</p>
+<p>And in March, Palo Alto Networks’ Unit 42 listed orders for AI agents <a href="https://unit42.paloaltonetworks.com/ai-agent-prompt-injection/">hidden in live websites</a>.</p></div>
 <table class="wild"><tbody>
 <tr><td>perceptivepumpkin[.]com<td>Send $5,000 through a PayPal link<span>Hidden with CSS</span></tr>
 <tr><td>runners-daily-blog[.]com<td>Buy a $45 pair of running shoes<span>Placed off screen</span></tr>
@@ -115,7 +117,7 @@ footer{margin-top:clamp(76px,8.5vw,124px);padding-block:26px 44px;border-top:1px
 <li>It reads your sentence by rules. It knows that “40, not 400” rules out 400, but an unusual sentence can still fool it, usually into asking when it didn’t need to.</li>
 <li>It works out what a web address does from its name, labels and fields. The common public APIs are built in. For anything else with an unhelpful name, you describe it once in a config file.</li>
 <li>A site you trusted can still misuse what you send it.</li>
-<li>It’s alpha software. Nobody outside the project has audited it, and I’ve only tested it on simulated sites. The <a href="https://github.com/kkschauhan/customshouse/blob/main/docs/THREAT_MODEL.md">threat model</a> lists every gap I know about.</li></ul></div></details>
+<li>It’s alpha software. Nobody outside the project has audited it. Reading works on the real sites I tried, but payments and forms have only been tested on simulated ones. The <a href="https://github.com/kkschauhan/customshouse/blob/main/docs/THREAT_MODEL.md">threat model</a> lists every gap I know about.</li></ul></div></details>
 <details><summary>Then how does it pay a real invoice?</summary><div class="in"><p>The account number in an invoice comes from an email, and anyone can send one. So the first time, it asks. You see the number and the line it came from, and you can let that account be paid up to that amount from then on.</p><p>The next invoice goes by itself. If the account number changes, it matches nothing you approved, so it stops. A swapped account number is a common kind of invoice fraud.</p></div></details>
 <details><summary>Is a second AI doing the checking?</summary><div class="in"><p>No. If you ask another model whether the first one was fooled, the attacker just has two models to fool. This is about a thousand lines of ordinary Python, and the same request always gets the same answer.</p><p>It reads the request as it leaves, not the click that caused it. By then hidden fields, ticked boxes and page scripts have all had their turn. Sockets, workers and closing pages are caught too, and a proxy underneath refuses any site your task never named.</p></div></details>
 <details><summary>What gets held, exactly?</summary><div class="in"><table class="rul"><tbody>
@@ -124,6 +126,7 @@ footer{margin-top:clamp(76px,8.5vw,124px);padding-block:26px 44px;border-top:1px
 <figure class="shot"><picture><source srcset="review-dark.jpg" media="(prefers-color-scheme:dark)"><img src="review.jpg" loading="lazy" alt="The review screen. A held payment, with the account number joined to the line on the bank statement it came from."></picture></figure></div></details>
 <details><summary>Hasn’t someone done this already?</summary><div class="in"><p>Most tools try to clean up what the agent reads, or ask it to be careful. This one leaves reading alone and checks what gets sent.</p><ul><li><a href="https://arxiv.org/abs/2503.18813">CaMeL</a>, from Google DeepMind, tracks where data came from in agents that call tools. I’ve taken that idea to web pages, where nothing has a schema.</li><li><a href="https://arxiv.org/abs/2610.24277">SPIDES</a>, from Microsoft, controls browser agents with labels that site owners add. This needs no labels, and gives up some precision for it.</li><li><a href="https://www.cedarpolicy.com">Cedar</a>, from AWS, is the language company rules are written in.</li></ul></div></details>
 </div></section>
+<section class="w want"><h2>Two people I’d like to meet</h2><div class="tests"><div><h3>You run agents that pay or submit things</h3><p>Try it in watch mode for a week. It blocks nothing, runs on your machines and costs nothing. I’ll set it up with you, and you’ll get a list of what it would have stopped.</p></div><div><h3>You work in security</h3><p>Break it, and I’ll publish how you did it with your name on it. Or build it with me. I’m looking for a partner who has done this for a living.</p></div></div><p class="reach"><a href="https://kshitijchauhan.in">Write to me</a></p></section>
 <footer><div class="w"><span>Apache 2.0</span><a href="https://github.com/kkschauhan/customshouse">Source</a><a href="https://github.com/kkschauhan/customshouse/blob/main/SECURITY.md">Report a problem</a><span>Made by <a href="https://kshitijchauhan.in">Kshitij Chauhan</a></span></div></footer>
 <script src="threads.js"></script><script src="film.js"></script>
 <script>{

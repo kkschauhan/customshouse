@@ -95,6 +95,7 @@ class Known(BaseModel):
     verb: Verb
     value: str
     ceiling: Decimal | None = None
+    currency: str = ""  # the currency it was approved in, when the request said
     by: str = ""
 
 

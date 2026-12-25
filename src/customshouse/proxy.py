@@ -8,11 +8,12 @@ A host is reachable once it is declared, or once the guard has admitted a static
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import ipaddress
 import socket
 from collections.abc import Iterable
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 
 class EgressProxy:
@@ -22,7 +23,10 @@ class EgressProxy:
         host_map: dict[str, tuple[str, int]] | None = None,
         *,
         everything: bool = False,
+        upstream: str | None = None,
     ) -> None:
+        # The company's own proxy, when that is the only way out: http://user:password@proxy.corp:3128
+        self.upstream = urlsplit(upstream) if upstream else None
         self.declared = {h for o in origins if (h := urlsplit(o).hostname)}
         self.admitted: set[str] = set()
         self.everything = everything  # watch mode: any public host
@@ -56,6 +60,14 @@ class EgressProxy:
             return None
         if host in self.host_map:
             return self.host_map[host]
+        if self.upstream:
+            # It looks names up, not us, so refuse whatever is plainly inside the network.
+            literal = host.replace(".", "").isdigit() or ":" in host
+            inside = "." not in host or host.endswith((".local", ".internal", ".lan", ".home", ".localhost"))
+            if (literal or inside) and host not in self.declared:
+                return None
+            if host not in {"localhost", "127.0.0.1", "::1"}:
+                return self.upstream.hostname or "", self.upstream.port or 3128
         infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
         address = str(infos[0][4][0])
         # A public name must not lead into the local network. Declaring the address itself is allowed.
@@ -95,20 +107,38 @@ class EgressProxy:
             await writer.drain()
             return
         up_reader, up_writer = await asyncio.wait_for(asyncio.open_connection(*route), 20)
+        chained = self.upstream is not None and route == (self.upstream.hostname, self.upstream.port or 3128)
+        login = b""
+        if chained and self.upstream and self.upstream.username:
+            pair = f"{unquote(self.upstream.username)}:{unquote(self.upstream.password or '')}".encode()
+            login = b"Proxy-Authorization: Basic " + base64.b64encode(pair) + b"\r\n"
         try:
+            if method == "CONNECT" and chained:
+                up_writer.write(
+                    f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n".encode("latin-1") + login + b"\r\n"
+                )
+                await up_writer.drain()
+                answer = await asyncio.wait_for(up_reader.readuntil(b"\r\n\r\n"), 30)
+                if b" 200" not in answer.split(b"\r\n")[0]:
+                    writer.write(
+                        b"HTTP/1.1 502 The proxy above refused\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    )
+                    await writer.drain()
+                    return
             if method == "CONNECT":
                 writer.write(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 await writer.drain()
             else:
                 # One request per connection: a reused one could be steered to a second host unchecked.
                 path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+                path = f"http://{parts.netloc}{path}" if chained else path
                 upgrade = b"upgrade: websocket" in headers.lower()
                 drop = (b"proxy-", b"keep-alive:") if upgrade else (b"proxy-", b"keep-alive:", b"connection:")
                 kept = [h for h in headers.split(b"\r\n") if h and not h.lower().startswith(drop)]
                 if not upgrade:
                     kept.append(b"Connection: close")
                 up_writer.write(
-                    f"{method} {path} {version}\r\n".encode("latin-1") + b"\r\n".join(kept) + b"\r\n\r\n"
+                    f"{method} {path} {version}\r\n".encode("latin-1") + login + b"\r\n".join(kept) + b"\r\n\r\n"
                 )
                 await up_writer.drain()
             async with asyncio.TaskGroup() as group:

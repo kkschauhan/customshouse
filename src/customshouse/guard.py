@@ -539,6 +539,7 @@ async def guarded_browser(
     host_map: dict[str, tuple[str, int]] | None = None,
     context_options: dict[str, Any] | None = None,
     cdp_port: int | None = None,
+    upstream_proxy: str | None = None,
     **guard_options: Any,
 ) -> AsyncIterator[tuple[Guard, Page]]:
     """A browser with both walls up: the guard on its requests and the proxy on its connections."""
@@ -555,7 +556,10 @@ async def guarded_browser(
     }
     context_args = {"service_workers": "block", "accept_downloads": False, **(context_options or {})}
     watching = bool(guard_options.get("watch"))
-    async with EgressProxy(declaration.origins, host_map, everything=watching) as proxy, async_playwright() as p:
+    async with (
+        EgressProxy(declaration.origins, host_map, everything=watching, upstream=upstream_proxy) as proxy,
+        async_playwright() as p,
+    ):
         launch["proxy"]["server"] = proxy.url
         if cdp_port:
             # Other frameworks attach over CDP and see only the default context, so guard that one.

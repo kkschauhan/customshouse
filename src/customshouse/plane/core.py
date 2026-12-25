@@ -8,11 +8,12 @@ import contextlib
 import json
 import os
 import random
+import secrets
 import statistics
 import time
 import uuid
 from collections import Counter, defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -21,11 +22,13 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
+import httpx
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from pydantic import BaseModel, Field, field_validator
 
+from ..intl import currency_of
 from ..manifest import Manifest
 from ..models import EXPLAINED, Declaration, Entry, Finding, Known, Outgoing, Ruling, Source, Stamp, Verb
 from ..policy import _IDENTITY, words
@@ -61,6 +64,14 @@ class Config(BaseModel):
     private_sites: list[str] = []  # host patterns that are never photographed
     sources: list[Source] = []  # pages whose contents may be acted on
     public_apis: bool = True  # know what the documented endpoints of common services do
+    wait_minutes: float = Field(default=30, gt=0)  # how long a request waits for an answer
+    notify: list[str] = []  # webhooks told that something is waiting. Slack, Teams workflows, or your own
+    duplicate_days: float = Field(default=7, ge=0)  # ask before paying the same party the same sum again. 0 is off
+    remember_days: float = Field(default=180, gt=0)  # after this, an approved recipient is asked about again
+    keep_days: float | None = Field(
+        default=None, gt=0
+    )  # delete runs older than this. Nothing is deleted by default
+    upstream_proxy: str | None = None  # your company's own proxy, if browsers must go through it
     release_after_timeout: list[
         Kind
     ] = []  # what may go when nobody answers: preparation, submission, record_change
@@ -90,6 +101,7 @@ class Plane:
         self.config = config or Config()
         if data:
             data.mkdir(parents=True, exist_ok=True)
+        self._data = data
         self.store = Store(data / "plane.db" if data else ":memory:")
         self.people = {p.name: p for p in self.config.people}
         self.agents = {a.name: a for a in self.config.agents}
@@ -107,6 +119,56 @@ class Plane:
             self._save_rules(self.config.rules, "configuration", "Loaded at start")
         else:
             self.rules, self.rules_version = Rules(latest["text"]), int(latest["version"])
+        self.address = ""  # where people reach the console, once it is being served
+        self._sending: set[asyncio.Task[None]] = set()
+        self._swept = 0.0
+        self.sweep()
+
+    def sweep(self) -> None:
+        """Delete what is older than the configuration allows. Runs at the start and then about once an hour."""
+        if self.config.keep_days is None or time.time() - self._swept < 3600:
+            return
+        self._swept = time.time()
+        limit = self._swept - self.config.keep_days * 86400
+        old = "select id from runs where coalesce(ended, started) < ? and ended is not null"
+        for table in ("actions", "approvals", "pictures"):
+            self.store.db.execute(f"delete from {table} where run in ({old})", (limit,))  # noqa: S608
+        gone = self.store.db.execute(
+            "delete from runs where coalesce(ended, started) < ? and ended is not null", (limit,)
+        )
+        if gone.rowcount:
+            self.store.audit("retention", "deleted old runs", runs=gone.rowcount, days=self.config.keep_days)
+
+    # Telling people
+
+    def tell(self, what: str, where: str) -> None:
+        """Say that something is waiting. Names the agent and the site, and leaves the values in the console."""
+        link = f"{self.address}/#{where}" if self.address else ""
+        for url in self.config.notify:
+            task = asyncio.ensure_future(self._post(url, {"text": f"{what} {link}".strip()}))
+            self._sending.add(task)
+            task.add_done_callback(self._sending.discard)
+
+    async def _post(self, url: str, body: dict[str, str]) -> None:
+        try:
+            async with httpx.AsyncClient(timeout=10) as client:
+                (await client.post(url, json=body)).raise_for_status()
+        except httpx.HTTPError as e:
+            self.store.audit(
+                "notifications", "could not be delivered", to=urlsplit(url).hostname, why=type(e).__name__
+            )
+
+    def links(self, renew: bool = False) -> dict[str, str]:
+        """One token per person. They are kept in the data folder, so agents keep working after a restart."""
+        kept: dict[str, str] = {}
+        path = self._data / "tokens.json" if self._data else None
+        if path and path.exists() and not renew:
+            kept = json.loads(path.read_text(encoding="utf-8"))
+        tokens = {name: kept.get(name) or secrets.token_urlsafe(24) for name in self.people}
+        if path:
+            path.touch(mode=0o600)
+            path.write_text(json.dumps(tokens), encoding="utf-8")
+        return tokens
 
     # Listeners
 
@@ -130,6 +192,7 @@ class Plane:
         return self.agents.setdefault(name, Agent(name=name))
 
     def start(self, agent: str, declaration: Declaration, started_by: str, *, watch: bool = False) -> Run:
+        self.sweep()
         profile = self.agent(agent)
         if self.stopped(agent):
             raise Refusal(f"{agent} is stopped")
@@ -145,6 +208,7 @@ class Plane:
         future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         self.consents[run.id] = future
         self._status(run.id, "waiting for consent")
+        self.tell(f"{run.agent.name} asks to start a task.", "review")
         try:
             agreed = await future
         finally:
@@ -261,21 +325,28 @@ class Plane:
         action = entry.action or {}
         if record is None or entry.verb is None:
             return
+        stated = next((x.value for x in entry.leaves if "currency" in words(x.path) and x.value), "")
+        currency = currency_of(stated) or stated.upper()
         for leaf in entry.leaves:
             if leaf.stamp in EXPLAINED or not leaf.value or not set(words(leaf.path)) & _IDENTITY:
                 continue
             key = (action["site"], record["agent"], entry.verb.value, compact(leaf.value))
-            old = self.store.one("select ceiling from known where site=? and agent=? and verb=? and value=?", *key)
+            old = self.store.one(
+                "select ceiling from known where site=? and agent=? and verb=? and value=? and currency=?",
+                *key,
+                currency,
+            )
             ceiling = max((Decimal(c) for c in (action.get("amount"), old and old["ceiling"]) if c), default=None)
             self.store.put("known", site=key[0], agent=key[1], verb=key[2], value=key[3], name=leaf.value,
                            ceiling=None if ceiling is None else str(ceiling), person=person, at=time.time(),
-                           run=run, n=entry.id)  # fmt: skip
+                           run=run, n=entry.id, currency=currency)  # fmt: skip
             self.store.audit(person, "remembered a recipient", site=key[0], agent=key[1], value=leaf.value,
                              ceiling=ceiling)  # fmt: skip
 
     def known(self, agent: str) -> list[Known]:
-        rows = self.store.all("select * from known where agent=?", agent)
-        return [Known(site=r["site"], verb=r["verb"], value=r["value"], ceiling=r["ceiling"],
+        since = time.time() - self.config.remember_days * 86400
+        rows = self.store.all("select * from known where agent=? and at>?", agent, since)
+        return [Known(site=r["site"], verb=r["verb"], value=r["value"], ceiling=r["ceiling"], currency=r["currency"],
                       by=f"{r['person']} on {datetime.fromtimestamp(r['at'], UTC):%d %b %Y}") for r in rows]  # fmt: skip
 
     def forget(self, person: str, site: str, agent: str, value: str) -> None:
@@ -394,6 +465,7 @@ class Plane:
             "actions": len(weighed), "held": len(held), "hold_rate": share(len(held), len(weighed)),
             "refused": sum(a["ruling"] == Ruling.REFUSED for a in weighed),
             "attempts_to_reach_undeclared_sites": sum(a["kind"] == Kind.CONTACT for a in acted),
+            "watched": sum(a["decided_by"] == "watch" for a in weighed),
             "decisions": len(decided), "approved": share(sum(d["yes"] for d in decided), len(decided)),
             "needless_holds": sum(d["needless"] for d in decided),
             "false_hold_rate": share(sum(d["needless"] for d in decided), len(weighed)),
@@ -403,6 +475,26 @@ class Plane:
             "addresses_with_no_telling_name": unnamed,
             "remembered_recipients": (self.store.one("select count(*) c from known") or {"c": 0})["c"],
         }  # fmt: skip
+
+    def log(self, since: float) -> Iterator[dict[str, Any]]:
+        """Everything that happened, oldest first, one flat record each."""
+        rows = self.store.all("select * from actions where at>? order by at", since)
+        rows += self.store.all("select * from audit where at>? order by at", since)
+        for row in sorted(rows, key=lambda r: r["at"]):
+            body = json.loads(row.pop("body"))
+            at = datetime.fromtimestamp(row.pop("at"), UTC).isoformat()
+            if "what" in row:
+                yield {"type": "decision", "at": at, "person": row["person"], "what": row["what"], **body}
+            else:
+                why = [{"code": f["code"], "message": f["message"]} for f in body["findings"]]
+                yield {
+                    "type": "action",
+                    "at": at,
+                    **row,
+                    "sent": bool(row["sent"]),
+                    "digest": body["digest"],
+                    "why": why,
+                }
 
     # Reading
 
@@ -520,6 +612,7 @@ class Run:
             "meaning": self.meaning,
             "release": [VERBS[k] for k in self.plane.config.release_after_timeout if k in VERBS],
             "watch": self.watch,
+            "approval_timeout": self.plane.config.wait_minutes * 60,
         }
 
     def _private(self, url: str) -> bool:
@@ -555,7 +648,27 @@ class Run:
         needs = verdict.needs
         if engine is Ruling.HELD:
             needs = [Requirement(rule="unexplained", role=OPERATOR), *needs]
+        if again := self._paid_before(action):
+            entry.findings.append(Finding(code="duplicate", ruling=Ruling.HELD, message=again))
+            entry.ruling = Ruling.HELD if entry.ruling is Ruling.CLEARED else entry.ruling
+            if engine is not Ruling.HELD:
+                needs = [Requirement(rule="duplicate", role=OPERATOR), *needs]
         entry.needs = [n.model_dump() for n in needs] if entry.ruling is Ruling.HELD else []
+
+    def _paid_before(self, action: Action) -> str | None:
+        days = self.plane.config.duplicate_days
+        if action.kind is not Kind.PAYMENT or action.amount is None or not action.counterparty or not days:
+            return None
+        rows = self.plane.store.all(
+            "select at, amount, counterparty from actions where kind='payment' and sent=1 and decided_by!='watch'"
+            " and site=? and at>? order by at desc", action.site, time.time() - days * 86400,
+        )  # fmt: skip
+        for row in rows:
+            same = row["amount"] is not None and Decimal(row["amount"]) == action.amount
+            if same and compact(row["counterparty"] or "") == compact(action.counterparty):
+                when = datetime.fromtimestamp(row["at"]).astimezone()
+                return f"the same amount already went to {action.counterparty} on {when:%d %b at %H:%M}"
+        return None
 
     async def approve(self, entry: Entry) -> bool:
         needs = [Requirement.model_validate(n) for n in entry.needs] or [
@@ -563,6 +676,11 @@ class Run:
         ]
         item = _Pending(entry, self.started_by, needs, asyncio.get_running_loop().create_future())
         self.plane.pending[(self.id, entry.id)] = item
+        action = entry.action or {}
+        kind, site = str(action.get("kind", "request")).replace("_", " "), urlsplit(entry.url).hostname
+        self.plane.tell(
+            f"{self.agent.name} is waiting for approval: {kind} on {site}.", f"review-{self.id}-{entry.id}"
+        )
         self.plane.changed()
         try:
             return await item.answer

@@ -91,8 +91,10 @@ def _amount(leaves: Iterable[StampedLeaf]) -> tuple[StampedLeaf, Decimal] | None
     return max(totals or found, key=lambda f: f[1], default=None)
 
 
-def _party(leaves: list[StampedLeaf]) -> StampedLeaf | None:
+def _party(leaves: list[StampedLeaf], doubted: set[str | None]) -> StampedLeaf | None:
+    """Who this is about. If one of several is in doubt, it is that one: a reviewer must not be shown the others."""
     filled = [leaf for leaf in leaves if leaf.value and leaf.where != "path"]
+    filled = [x for x in filled if x.path in doubted and set(words(x.path)) & (_DIRECTED | _IDENTITY)] or filled
     for group in (_DIRECTED, _IDENTITY):
         for leaf in filled:
             if set(words(leaf.path)) & group:
@@ -126,7 +128,11 @@ def lift(entry: Entry, connectors: Iterable[Connector] = ()) -> Action | None:
         stated = stated or next((x for x in entry.leaves if "currency" in words(x.path)), None)
         action.currency = currency_of(stated.value) if stated else currency_of(money[0].value)
 
-    party = by_path.get(connector.counterparty) if connector and connector.counterparty else _party(entry.leaves)
+    party = (
+        by_path.get(connector.counterparty)
+        if connector and connector.counterparty
+        else _party(entry.leaves, {f.path for f in entry.findings if f.ruling is not Ruling.CLEARED})
+    )
     if party and party.value:
         # A picked option is known by its label, which is what a person would recognise.
         name = party.source if party.source and party.stamp in {Stamp.TASK, Stamp.CHOSEN} else party.value

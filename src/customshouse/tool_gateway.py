@@ -42,11 +42,20 @@ class ToolGateway:
         except ImportError as e:
             raise SystemExit("Install the MCP extra first: pip install 'customshouse[mcp]'") from e
         for name, spec in self.settings.items():
-            settings = stdio.StdioServerParameters(
-                command=spec["command"], args=spec.get("args", []), env={**os.environ, **spec.get("env", {})}
-            )
-            streams = await self._stack.enter_async_context(stdio.stdio_client(settings))
-            session = await self._stack.enter_async_context(client.ClientSession(*streams))
+            if "url" in spec:
+                web = importlib.import_module("mcp.client.streamable_http")
+                options = {}
+                if headers := spec.get("headers"):
+                    options["http_client"] = await self._stack.enter_async_context(
+                        web.create_mcp_http_client(headers=headers)
+                    )
+                streams = await self._stack.enter_async_context(web.streamable_http_client(spec["url"], **options))
+            else:
+                settings = stdio.StdioServerParameters(
+                    command=spec["command"], args=spec.get("args", []), env={**os.environ, **spec.get("env", {})}
+                )
+                streams = await self._stack.enter_async_context(stdio.stdio_client(settings))
+            session = await self._stack.enter_async_context(client.ClientSession(streams[0], streams[1]))
             await session.initialize()
             self.links[name] = session
             for tool in (await session.list_tools()).tools:
@@ -98,13 +107,23 @@ def load(path: Path) -> dict[str, dict[str, Any]]:
     """Read the servers from the same file other MCP clients use."""
     found = json.loads(path.read_text(encoding="utf-8"))
     servers = found.get("mcpServers", found)
-    usable = {name: spec for name, spec in servers.items() if "command" in spec and name != "customshouse"}
+    usable = {
+        name: spec
+        for name, spec in servers.items()
+        if ("command" in spec or "url" in spec) and name != "customshouse"
+    }
     if not usable:
-        raise ValueError("no servers with a command were found in that file")
+        raise ValueError(
+            "that file has no servers in it. It should look like the mcpServers section of your client's settings"
+        )
     return usable
 
 
 async def serve(servers: dict[str, dict[str, Any]], *, open_window: bool = True) -> None:
+    try:
+        importlib.import_module("mcp")
+    except ImportError as e:
+        raise SystemExit("Install the MCP extra first: pip install 'customshouse[mcp]'") from e
     low, types = importlib.import_module("mcp.server.lowlevel"), importlib.import_module("mcp.types")
     stdio = importlib.import_module("mcp.server.stdio")
     plane = Plane(data=home())

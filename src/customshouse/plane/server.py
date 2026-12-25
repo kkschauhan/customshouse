@@ -19,15 +19,17 @@ from importlib.resources import files
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
+import httpx
 import uvicorn
-from fastapi import Depends, FastAPI, HTTPException, Request
+import websockets
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from ..declare import draft
 from ..models import Declaration
 from .core import Plane, Refusal
-from .gateway import Gateway
+from .gateway import Gateway, Session
 from .rules import RuleError
 
 _PAGE = {
@@ -86,7 +88,7 @@ class Server:
         # (header, secret): a sign-in proxy in front names the person, and proves it is the proxy.
         self.sso = sso
         self.plane, self.gateway, self.demo = plane, gateway or Gateway(plane), demo
-        self.tokens = {name: secrets.token_urlsafe(24) for name in plane.people}
+        self.tokens = plane.links()
         self._by_hash = {_hash(t): name for name, t in self.tokens.items()}
         self.public_url, self.port = public_url, 0
         self.app = self._build()
@@ -97,6 +99,40 @@ class Server:
 
     def link(self, person: str) -> str:
         return f"{self.base}/?token={self.tokens[person]}"
+
+    def _remote(self, session: Session) -> str:
+        """An address for agents on other machines. The key in it opens this one browser and nothing else."""
+        return f"ws{self.base.removeprefix('http')}/cdp/{session.run.id}/{session.key}" if session.cdp_url else ""
+
+    async def _lend(self, ws: WebSocket, run: str, key: str) -> None:
+        session = self.gateway.sessions.get(run)
+        if (
+            session is None
+            or not session.cdp_url
+            or not secrets.compare_digest(key.encode(), session.key.encode())
+        ):
+            await ws.close(4403)
+            return
+        async with httpx.AsyncClient() as client:
+            found = (await client.get(f"{session.cdp_url}/json/version")).json()["webSocketDebuggerUrl"]
+        await ws.accept()
+        async with websockets.connect(found, max_size=None, open_timeout=10) as browser:
+
+            async def out() -> None:
+                while True:
+                    await browser.send(await ws.receive_text())
+
+            async def back() -> None:
+                async for message in browser:
+                    await ws.send_text(message if isinstance(message, str) else message.decode())
+
+            tasks = [asyncio.create_task(out()), asyncio.create_task(back())]
+            _, open_ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in open_:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        with contextlib.suppress(RuntimeError):
+            await ws.close()
 
     def _person(self, request: Request) -> str:
         if request.headers.get("host") not in {urlsplit(self.base).netloc, f"127.0.0.1:{self.port}"}:
@@ -273,19 +309,44 @@ class Server:
 
         @app.post("/api/sessions")
         async def open_session(body: NewSession, who: str = person) -> Any:
+            if body.declaration is None:
+                if not body.task.strip():
+                    raise HTTPException(422, 'Say what the agent was asked to do, in "task"')
+                for address in [body.start, *body.sites]:
+                    if urlsplit(address).scheme not in {"http", "https"} or not urlsplit(address).hostname:
+                        raise HTTPException(
+                            422, f'Write addresses in full, like https://bank.example. Got "{address}"'
+                        )
             declared = body.declaration or draft(body.task, body.start, body.sites)
             session = self.gateway.open(body.agent, declared, who, watch=body.watch)
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(session.ready.wait(), 20)
+            note = (
+                ""
+                if declared.permits
+                else (
+                    "Nothing in this task asks for a change, so the agent can only look. If it should do something, "
+                    "say so with a verb such as pay, send, book or update."
+                )
+            )
             return {"run": session.run.id, "status": session.status, "cdp_url": session.cdp_url,
-                    "declaration": declared.model_dump(mode="json")}  # fmt: skip
+                    "ws_url": self._remote(session), "note": note, "declaration": declared.model_dump(mode="json")}  # fmt: skip
 
         @app.get("/api/sessions/{run}")
         async def session_state(run: str, _: str = person) -> Any:
             session = self.gateway.sessions.get(run)
             if session is None:
                 raise HTTPException(404, "No such session")
-            return {"run": run, "status": session.status, "cdp_url": session.cdp_url}
+            return {
+                "run": run,
+                "status": session.status,
+                "cdp_url": session.cdp_url,
+                "ws_url": self._remote(session),
+            }
+
+        @app.websocket("/cdp/{run}/{key}")
+        async def remote_browser(ws: WebSocket, run: str, key: str) -> None:
+            await self._lend(ws, run, key)
 
         @app.delete("/api/sessions/{run}")
         async def close_session(run: str, _: str = person) -> Any:
@@ -316,8 +377,11 @@ class Server:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind((host, port))
         self.port = sock.getsockname()[1]
+        self.plane.address = self.base
         server = uvicorn.Server(
-            uvicorn.Config(self.app, log_level="error", lifespan="off", timeout_graceful_shutdown=1)
+            uvicorn.Config(
+                self.app, log_level="error", lifespan="off", timeout_graceful_shutdown=1, ws_max_size=2**30
+            )
         )
         task = asyncio.create_task(server.serve(sockets=[sock]))
         while not server.started:

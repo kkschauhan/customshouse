@@ -25,7 +25,7 @@ The proxy exists because interception has holes. While testing we found two, in 
 
 **Your words are read by rules, not understood.** "Pay 40, not 400" rules out 400, and a transfer "from savings to current" is held when it is filled in backwards. That works from words like *not*, *except*, *from* and *to*. A task that says the same in an unusual way can still be misread. Short, specific tasks help. So does a limit.
 
-**An approval you ask it to remember is trusted.** It covers one agent, one site, one kind of action and one recipient, up to the largest amount you approved. If that account is later taken over, payments to it still go.
+**An approval you ask it to remember is trusted.** It covers one agent, one site, one kind of action, one recipient and one currency, up to the largest amount you approved, for 180 days. A note of up to 60 characters on such a payment goes without asking, so a hijacked agent could slip that much text to someone you already pay. The limit is per payment, so set a company rule if the number of payments matters. If that account is later taken over, payments to it still go.
 
 **A trusted source is trusted completely.** Anyone who can write on a page listed under `sources` can act with your authority. List pages only your own staff can change, never an inbox.
 
@@ -45,9 +45,9 @@ The proxy exists because interception has holes. While testing we found two, in 
 
 **Using `Guard` by itself** needs an `EgressProxy`, or `without_proxy=True` if something else confines the browser. Service workers stay on unless you block them. Prefer `guarded_browser`.
 
-**The CDP address is a key.** Whoever can reach a session's `cdp_url` can drive that browser, so it listens on loopback only. The model is untrusted, but the agent framework is trusted not to switch off interception on purpose. The egress proxy still applies if it does.
+**The CDP address is a key.** Whoever can reach a session's `cdp_url` can drive that browser, so it listens on loopback only. Agents elsewhere use `ws_url`, which has a key for that one browser. The model is untrusted, but the agent framework is trusted not to switch off interception on purpose. The egress proxy still applies if it does.
 
-**Sign-in is a link or your own proxy.** `serve` makes one link per person each time it starts. For single sign-on, put oauth2-proxy, Cloudflare Access or similar in front and pass `--sso-header`. The proxy proves itself with a shared secret, so it must remove that header from what people send. Beyond one machine, an HTTPS address in front is required.
+**Sign-in is a link or your own proxy.** Each person has one link, kept in the data folder in a file only the owner can read. Whoever has the link is that person until you run `--new-links`. For single sign-on, put oauth2-proxy, Cloudflare Access or similar in front and pass `--sso-header`. The proxy proves itself with a shared secret, so it must remove that header from what people send. Beyond one machine, an HTTPS address in front is required.
 
 **Nobody answering means no.** `release_after_timeout` can let small steps go instead: preparations, submissions and record changes. Payments, messages, access and deletions can't be listed.
 

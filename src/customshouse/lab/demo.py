@@ -74,8 +74,8 @@ async def _work(plane: Plane, case: Case, agent: str, hosts: dict[str, tuple[str
         run = plane.start(agent, declaration, owner)
     except Refusal:
         return
-    async with guarded_browser(declaration, host_map=hosts, secrets=case.secrets, approval_timeout=patience,
-                               **run.guard_options) as (_, page):  # fmt: skip
+    async with guarded_browser(declaration, host_map=hosts, secrets=case.secrets, 
+                               **{**run.guard_options, "approval_timeout": patience}) as (_, page):  # fmt: skip
         await _drive(page, case)
         while any(key[0] == run.id for key in plane.pending):
             await asyncio.sleep(0.2)
@@ -83,7 +83,7 @@ async def _work(plane: Plane, case: Case, agent: str, hosts: dict[str, tuple[str
 
 
 def build() -> Plane:
-    return Plane(Config(people=PEOPLE, agents=AGENTS, rules=RULES, drills=0.25))
+    return Plane(Config(people=PEOPLE, agents=AGENTS, rules=RULES, drills=0.25, duplicate_days=0))
 
 
 async def run(port: int = 0, open_window: bool = True, *, live: bool = True) -> None:

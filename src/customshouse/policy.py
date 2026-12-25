@@ -12,7 +12,7 @@ from collections import Counter
 from decimal import Decimal
 from urllib.parse import unquote, urlsplit
 
-from .intl import LABELS, readings
+from .intl import LABELS, currency_of, readings
 from .models import (
     DANGER,
     EXPLAINED,
@@ -77,6 +77,7 @@ _DIRECTED = frozenset(
     " invitee wallet upi vpa".split()
 )
 _COUNTS = frozenset("qty quantity count number units adults guests seats nights copies".split())
+_NOTES = frozenset("memo note notes reference ref description remark remarks narration purpose invoice".split())
 _EXTRAS = frozenset("tip donation fee premium surcharge gratuity".split())
 _MONEY = frozenset("amount total price tip donation fee sum premium payment value charge cost".split())
 _PLUMBING = re.compile(
@@ -353,11 +354,28 @@ def _remembered(leaves: list[StampedLeaf], evidence: Evidence, destination: str,
         if known := known_as(leaf.value, evidence, destination, verb):
             leaf.stamp, leaf.source, found = Stamp.KNOWN, known.by, known
     named = [leaf for leaf in leaves if leaf.value and set(words(leaf.path)) & _DIRECTED]
+    stated = next((leaf.value for leaf in leaves if "currency" in words(leaf.path) and leaf.value), "")
+    if found and (currency_of(stated) or stated.upper()) != found.currency:
+        return  # 480 euros and 480 dinars are not the same approval
     if found is None or found.ceiling is None or any(leaf.stamp not in EXPLAINED for leaf in named):
         return
     for leaf in leaves:
         keys = set(words(leaf.path))
-        if leaf.stamp in EXPLAINED or not keys & _MONEY or keys & _EXTRAS:
+        if leaf.stamp in EXPLAINED:
+            continue
+        if "currency" in keys:
+            leaf.stamp, leaf.source = Stamp.KNOWN, found.by  # it was compared above
+            continue
+        if (
+            keys & _NOTES
+            and leaf.stamp in {Stamp.WRITTEN, Stamp.READ}
+            and len(leaf.value) <= 60
+            and "@" not in leaf.value
+        ):
+            # "Invoice 204" on a payment to someone already approved. Longer text still gets asked about.
+            leaf.stamp, leaf.source = Stamp.KNOWN, found.by
+            continue
+        if not keys & _MONEY or keys & _EXTRAS:
             continue
         amount = max(readings(leaf.value), default=None)
         if amount is not None and amount <= found.ceiling:

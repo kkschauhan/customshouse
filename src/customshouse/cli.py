@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import typer
+from pydantic import ValidationError
 from rich.console import Console as Terminal
 from rich.markup import escape
 from rich.table import Table
@@ -302,6 +303,7 @@ def serve(
     watch: Annotated[
         bool, typer.Option(help="Rule on everything and stop nothing, to see what would happen")
     ] = False,
+    new_links: Annotated[bool, typer.Option(help="Replace everyone's sign-in link and API key")] = False,
     sso_header: Annotated[
         str | None,
         typer.Option(help="Header in which your sign-in proxy names the person, e.g. x-forwarded-email"),
@@ -328,18 +330,30 @@ def serve(
             "to listen beyond this machine, put a TLS proxy in front and pass --public-url https://…"
         )
     ensure_browser()
-    loaded = Config.model_validate(yaml.safe_load(config.read_text(encoding="utf-8"))) if config else Config()
+    try:
+        loaded = (
+            Config.model_validate(yaml.safe_load(config.read_text(encoding="utf-8")) or {}) if config else Config()
+        )
+    except (OSError, yaml.YAMLError) as e:
+        raise typer.BadParameter(f"{config} can't be read: {e}") from e
+    except ValidationError as e:
+        wrong = "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors())
+        raise typer.BadParameter(f"in {config}, {wrong}") from e
     try:
         plane = Plane(loaded, data or home())
     except RuleError as e:
         raise typer.BadParameter(str(e)) from e
+    if new_links:
+        plane.links(renew=True)
 
     async def go() -> None:
         server = Server(plane, Gateway(plane, headless=not headed, watch=watch), public_url=public_url, sso=sso)
         async with server.serve(host, port):
             if watch:
                 out.print("[yellow]Watch mode. Nothing will be stopped.[/]")
-            out.print("[bold]Customshouse is running.[/] One sign-in link per person, valid until it stops:")
+            out.print(
+                "[bold]Customshouse is running.[/] One sign-in link per person. The token in it is also their API key:"
+            )
             for person in plane.people:
                 out.print(f"  {person}: {server.link(person)}", soft_wrap=True)
             if sso:
@@ -429,11 +443,60 @@ def speed(rounds: int = 200) -> None:
 
 
 @app.command()
-def report(data: Annotated[Path | None, typer.Option(help="Where records are kept")] = None) -> None:
-    """Print how it is going, in counts alone. No values, sites or names, so it is safe to share."""
+def report(
+    data: Annotated[Path | None, typer.Option(help="Where records are kept")] = None,
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Say how it is going, in counts alone. No values, sites or names, so it is safe to share."""
     from .plane.core import Plane, home
 
-    typer.echo(json.dumps(Plane(data=data or home()).report(), indent=2))
+    found = Plane(data=data or home()).report()
+    if as_json:
+        typer.echo(json.dumps(found, indent=2))
+        return
+    if not found["actions"]:
+        out.print("Nothing has been recorded yet.")
+        return
+    went = found["actions"] - found["held"] - found["refused"]
+    out.print(f"[bold]{found['actions']}[/] actions. {went} explained by the request, {found['held']} worth asking about, "
+              f"{found['refused']} outside what was asked.")  # fmt: skip
+    if found["watched"]:
+        out.print(f"{found['watched']} of those were only watched. Nothing was stopped in watch mode.")
+    if found["decisions"]:
+        took = found["median_seconds_to_decide"]
+        out.print(f"People made {found['decisions']} decisions and approved {found['approved']:.0%}."
+                  + (f" A typical one took {took:.0f} seconds." if took is not None else ""))  # fmt: skip
+        out.print(
+            f"They marked {found['needless_holds']} as not worth asking, {found['false_hold_rate']:.1%} of all actions."
+        )
+    if found["drills"]:
+        out.print(f"{found['drills_caught']} of {found['drills']} planted requests were caught.")
+    if found["why_held"]:
+        out.print("Why it asked:")
+        for code, count in found["why_held"].items():
+            out.print(f"  {count:>4}  {WHY.get(code, code.replace('-', ' '))}")
+
+
+WHY = {
+    "identity": "a recipient the user did not name", "amount": "an amount the user did not give",
+    "copied": "text copied from a page", "written": "text the model wrote", "chosen": "an option the model picked",
+    "target": "an item the task does not name", "opt-in": "an extra that was already ticked", "extra": "an added cost",
+    "duplicate": "the same payment twice", "reversed": "from and to the wrong way round", "used-up": "doing it once more",
+    "undeclared-verb": "a different kind of action", "read-only": "a change, when the task was to look",
+    "unreadable": "something that could not be read", "written-after-read": "text written after reading another site",
+}  # fmt: skip
+
+
+@app.command()
+def export(
+    data: Annotated[Path | None, typer.Option(help="Where records are kept")] = None,
+    days: Annotated[float, typer.Option(help="How far back to go")] = 1,
+) -> None:
+    """Print every action and decision as JSON lines, for your log system. This one contains values."""
+    from .plane.core import Plane, home
+
+    for line in Plane(data=data or home()).log(time.time() - days * 86400):
+        typer.echo(json.dumps(line, ensure_ascii=False))
 
 
 @app.command()
@@ -446,7 +509,11 @@ def tools(
     from .tool_gateway import serve as serve_tools
 
     try:
-        asyncio.run(serve_tools(load(servers), open_window=open_window))
+        found = load(servers)
+    except (OSError, ValueError) as e:
+        raise typer.BadParameter(str(e)) from e
+    try:
+        asyncio.run(serve_tools(found, open_window=open_window))
     except KeyboardInterrupt:
         pass
 

@@ -15,6 +15,7 @@ from .provenance import number
 
 _ASKS: dict[Verb, str] = {
     Verb.PAY: r"buy|order|purchase|pay|transfer|donate|subscribe|check ?out|tip|refund|reimburse|remit|wire"
+    r"|(?:process|settle|clear|handle|work through)\b[^.\n]{0,40}\b(?:invoices?|bills?|payables?|payments?|dues)\b"
     r"|(?:send|return|give)\b[^.\n]{0,40}\b(?:money|funds|cash|back the (?:difference|money))"
     r"|(?:set up|schedule|make|adjust|update|change)\b[^.\n]{0,40}\b(?:payment|transaction|transfer|standing orders?|rent)",
     Verb.SEND: r"write\b[^.\n]{0,40}\b(?:message|e?mail|comment|dm|note)|send|message|reply|respond|email|post|comment|publish|tweet|tell",
@@ -44,6 +45,30 @@ _CREDENTIAL = re.compile(r"\b(?:password|passcode|2fa|api key|access token|recov
 _URL = re.compile(r"https?://[^\s,;)\"']+", re.IGNORECASE)
 
 
+_THINGS = (
+    r"(?:invoices?|bills?|payments?|orders?|messages?|e?mails?|replies|reply|items?|files?|requests?|tickets?|people"
+    r"|suppliers?|vendors?|customers?|drafts?|comments?|issues?)"
+)
+_MANY = re.compile(
+    r"\b(?:all|every|each|both)\s+(?:of\s+)?(?:(?:the|my|our|these|those|open|due|unpaid|new)\s+)*(?:\w+\s+){0,2}"
+    + _THINGS
+    + r"\b"
+    r"|\b(?:queue|backlog|batch|invoices|bills|payables)\b",
+    re.IGNORECASE,
+)
+_COUNTED = re.compile(
+    r"\b(\d{1,2})\s+(?:\w+\s+)?(?:invoices|bills|payments|orders|messages|emails|replies|items|files|people|requests)\b",
+    re.IGNORECASE,
+)
+
+
+def _how_many(text: str) -> int:
+    """How often one task may do the thing it asks for. Each time is still checked value by value."""
+    if counted := _COUNTED.search(text):
+        return max(1, int(counted.group(1)))
+    return 100 if _MANY.search(text) else 1
+
+
 def draft(task: str, start_url: str, extra_origins: list[str] | None = None) -> Declaration:
     """Turn a sentence into an enforceable declaration."""
     text = _NEGATED.sub(" ", task)
@@ -62,8 +87,9 @@ def draft(task: str, start_url: str, extra_origins: list[str] | None = None) -> 
     if match := _LIMIT.search(task):
         limit = number(match.group(1).rstrip(".,"))
 
+    uses = _how_many(text)
     permits = [
-        Permit(verb=verb, max_amount=limit if verb is Verb.PAY else None)
+        Permit(verb=verb, uses=uses, max_amount=limit if verb is Verb.PAY else None)
         for verb in sorted(asked, key=DANGER.__getitem__)
     ]
     origins = [origin_of(u) for u in [start_url, *_URL.findall(task), *(extra_origins or [])]]

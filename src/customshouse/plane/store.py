@@ -27,7 +27,8 @@ create table if not exists audit (seq integer primary key autoincrement, at real
   seal text);
 create table if not exists stops (agent text primary key, person text, at real, reason text);
 create table if not exists known (site text, agent text, verb text, value text, name text, ceiling text,
-  person text, at real, run text, n integer, primary key (site, agent, verb, value));
+  person text, at real, run text, n integer, currency text not null default '',
+  primary key (site, agent, verb, value));
 """
 
 
@@ -38,6 +39,8 @@ class Store:
         self.db.executescript("pragma journal_mode=wal;" + _TABLES)
         if "needless" not in {c["name"] for c in self.all("pragma table_info(approvals)")}:  # made by 0.1.0
             self.db.execute("alter table approvals add column needless integer not null default 0")
+        if "currency" not in {c["name"] for c in self.all("pragma table_info(known)")}:  # made by 0.2.0
+            self.db.execute("alter table known add column currency text not null default ''")
 
     def all(self, sql: str, *args: Any) -> list[dict[str, Any]]:
         return [dict(r) for r in self.db.execute(sql, args)]
