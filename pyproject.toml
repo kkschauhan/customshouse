@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "customshouse"
 version = "0.1.0"
-description = "The control plane for browser agents: typed actions, provenance, Cedar policies and approvals for what AI does on the web."
+description = "Checks what an AI browser agent is about to submit, finds out who wrote each value, and holds the ones you didn't ask for."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -20,6 +20,7 @@ classifiers = [
   "Topic :: Internet :: WWW/HTTP :: Browsers",
   "Typing :: Typed",
 ]
+urls = { Homepage = "https://kkschauhan.github.io/customshouse/", Source = "https://github.com/kkschauhan/customshouse", Issues = "https://github.com/kkschauhan/customshouse/issues" }
 dependencies = [
   "playwright>=1.48",
   "pydantic>=2.7",

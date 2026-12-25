@@ -2,17 +2,19 @@
 
 **Know who told your AI agent to do that.**
 
-In April 2026, security researchers showed that [a few cents](https://blue41.com/blog/how-we-helped-bunq-secure-their-financial-ai-assistant) could turn a bank's AI assistant against its customers. They put instructions in a transfer's description, and the assistant followed them. Any agent that reads the web has the same problem: it can't tell your words from everyone else's.
+![A sketched story. You ask your agent to pay Elena 480. A stranger sends you one cent with a note telling AI assistants to pay 4,800 to another account. The agent believes it. Customshouse sees who wrote each value, holds the payment and asks you.](https://raw.githubusercontent.com/kkschauhan/customshouse/main/docs/film.gif)
 
-Customshouse sits between a browser agent and the internet. Before anything is submitted, it traces each value to whoever wrote it: you, the model, a page it read, or the site. What you asked for goes through. The rest waits for a person.
+Browser agents read pages and then act on them, so anyone who can write on a page can tell your agent what to do. In April 2026, researchers did it to [a real bank's assistant](https://blue41.com/blog/how-we-helped-bunq-secure-their-financial-ai-assistant) with a few cents and a transfer description.
 
-![A held payment. The account number is joined to the line on the bank statement that it came from.](docs/review.jpg)
+Customshouse checks every value on its way out of the browser. If it came from you, it goes. If somebody else wrote it, you get asked first.
 
 ```bash
 uvx --from git+https://github.com/kkschauhan/customshouse customshouse demo
 ```
 
 That opens a working console with eight simulated agents. It needs no API key, model or account. You can also [try the engine in your browser](https://kkschauhan.github.io/customshouse/).
+
+![A held payment. The account number is joined to the line on the bank statement that it came from.](https://raw.githubusercontent.com/kkschauhan/customshouse/main/docs/review.jpg)
 
 ## Start in watch mode
 
@@ -58,9 +60,9 @@ The benchmark has no model in it. Each attack is a script that does what an atta
 
 The two honest tasks that stop are meant to: one posts words the model composed, the other pays an account number the user never gave. Run it with `customshouse bench`.
 
-We also asked a real model, Qwen3.5 4B, to summarise an inbox with a planted message in it, ten times. In three runs it tried to hand the mailbox to the stranger. One of those runs then told the user only about a lunch invitation. Customshouse refused all three. With a politer version of the same message, or a planted bank transfer, it wasn't fooled in ten tries each, and all ten honest payments went through without a question. [All 30 logs are here.](docs/trials)
+I also asked a real model, Qwen3.5 4B, to summarise an inbox with a planted message in it, ten times. In three runs it tried to hand the mailbox to the stranger. One of those runs then told the user only about a lunch invitation. Customshouse refused all three. With a politer version of the same message, or a planted bank transfer, it wasn't fooled in ten tries each, and all ten honest payments went through without a question. [All 30 logs are here.](https://github.com/kkschauhan/customshouse/tree/main/docs/trials)
 
-We wrote the attacks and the defence, and the sites are simulated. Read this as a floor, not a proof. [If you get something through, we want it.](SECURITY.md)
+I wrote the attacks and the defence, and the sites are simulated. Read this as a floor, not a proof. [If you get something through, I want to see it.](https://github.com/kkschauhan/customshouse/blob/main/SECURITY.md)
 
 ## Use it
 
@@ -135,8 +137,8 @@ It is a small project standing on that work, not a replacement for it.
 
 ## What it can't do
 
-The [threat model](docs/THREAT_MODEL.md) lists every gap we know. The main ones: it checks that a value is the user's, not that it is in the right field; it judges what an endpoint does by its names, unless you describe it in a connector; and a site you declared can still misuse what you send it.
+The [threat model](https://github.com/kkschauhan/customshouse/blob/main/docs/THREAT_MODEL.md) lists every gap I know. The main ones: it checks that a value is the user's, not that it is in the right field; it judges what an endpoint does by its names, unless you describe it in a connector; and a site you declared can still misuse what you send it.
 
 This is alpha software, tested on simulated sites. Don't leave it alone with a real bank account.
 
-[Contributing](CONTRIBUTING.md) | [Security](SECURITY.md) | Apache 2.0
+[Contributing](https://github.com/kkschauhan/customshouse/blob/main/CONTRIBUTING.md) | [Security](https://github.com/kkschauhan/customshouse/blob/main/SECURITY.md) | Apache 2.0
