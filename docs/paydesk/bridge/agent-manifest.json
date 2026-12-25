@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "paydesk"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

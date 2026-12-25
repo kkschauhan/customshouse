@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "harbor_print_billing",
+      "front_man": "harbor_print_billing",
+      "aliases": [
+        "harbor_print_billing",
+        "harbor_print_billing"
+      ],
+      "url": "harbor_print_billing"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

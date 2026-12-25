@@ -1,0 +1,80 @@
+{
+  "brand": "Pay Desk",
+  "networks": [
+    {
+      "name": "paydesk",
+      "front_man": "paydesk_assistant",
+      "hocon": "./paydesk.network.json",
+      "description": "Ask about your bills, hear from suppliers’ own agents, and pay the ones you want.",
+      "tags": [
+        "agentified-website",
+        "payments"
+      ],
+      "sample_queries": [
+        "What do I owe, and to whom?",
+        "Pay the Harbor Print bill",
+        "Ask Kestrel Paper what we owe them, then pay it",
+        "Get me a refund from Moss & Reed"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://kkschauhan.github.io"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls the partner sites in allowed_peers after the visitor agrees."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "paydesk",
+    "front_man": "paydesk_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#101215"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "paydesk",
+        "front_man": "paydesk_assistant",
+        "aliases": [
+          "paydesk",
+          "paydesk_assistant"
+        ],
+        "url": "paydesk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_desk",
+      "read_bill",
+      "pay_supplier"
+    ]
+  }
+}

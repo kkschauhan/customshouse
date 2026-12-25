@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "kestrel_paper_billing",
+  "front_man": "kestrel_paper_billing",
+  "available": false,
+  "reason": "This is a static bundle; a public MCP facade requires an application host."
+}

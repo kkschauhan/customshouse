@@ -16,6 +16,10 @@ That opens a working console with eight simulated agents. It needs no API key, m
 
 ![A held payment. The account number is joined to the line on the bank statement that it came from.](https://raw.githubusercontent.com/kkschauhan/customshouse/main/docs/review.jpg)
 
+## Agents that talk to other agents
+
+[Pay Desk](https://kkschauhan.github.io/customshouse/paydesk/) is the same check inside a web page, for the [Open Agentic Web](https://github.com/cognizant-ai-labs/agentic-web). Your assistant asks suppliers' own agents about a bill, and one of them has been hijacked. [How it works.](https://github.com/kkschauhan/customshouse/tree/main/docs/paydesk)
+
 ## Start in watch mode
 
 `customshouse serve --watch` rules on everything your agents send and blocks nothing. The Activity page then shows what it would have stopped, and why. Drop `--watch` when you agree with it, and keep any rule you are unsure of in shadow.

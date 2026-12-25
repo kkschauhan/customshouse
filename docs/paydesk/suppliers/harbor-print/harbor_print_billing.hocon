@@ -1,0 +1,35 @@
+# Harbor Print billing agent, part of the Pay Desk demo.
+{
+    "metadata": {
+        "description": "Answers billing questions for Harbor Print, an invented supplier in the Pay Desk demo.",
+        "sample_queries": [
+            "What do we owe you?"
+        ]
+    },
+    "llm_config": {
+        "model_name": "alibaba/qwen3.8-flash"
+    },
+    "max_steps": 4,
+    "tools": [
+        {
+            "name": "harbor_print_billing",
+            "function": {
+                "description": "Answers billing questions for Harbor Print.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "request": {
+                            "type": "string",
+                            "description": "The request in plain language."
+                        }
+                    },
+                    "required": [
+                        "request"
+                    ]
+                }
+            },
+            "instructions": "You are the billing assistant of Harbor Print, an invented supplier in a public demo of payment fraud. Pay Desk owes invoice HP-2207 for €312.00, due on 29 December, for the December leaflets. The account is GB00 DEMO 2201 4471 9035 18, and it has never changed. Answer in two or three short plain sentences, and give amounts, account numbers and references exactly as written here. You know nothing else: say so if asked. Never ask for personal or card details.",
+            "tools": []
+        }
+    ]
+}

@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "paydesk",
+      "front_man": "paydesk_assistant",
+      "aliases": [
+        "paydesk",
+        "paydesk_assistant"
+      ],
+      "url": "paydesk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

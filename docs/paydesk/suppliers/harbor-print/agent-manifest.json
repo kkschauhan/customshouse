@@ -1,0 +1,65 @@
+{
+  "brand": "Harbor Print",
+  "networks": [
+    {
+      "name": "harbor_print_billing",
+      "front_man": "harbor_print_billing",
+      "hocon": "./harbor_print_billing.network.json",
+      "description": "Answers billing questions for Harbor Print, an invented supplier in the Pay Desk demo.",
+      "tags": [
+        "agentified-website",
+        "payments"
+      ],
+      "sample_queries": [
+        "What do we owe you?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls no other site."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "harbor_print_billing",
+    "front_man": "harbor_print_billing",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#101215"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "harbor_print_billing",
+        "front_man": "harbor_print_billing",
+        "aliases": [
+          "harbor_print_billing",
+          "harbor_print_billing"
+        ],
+        "url": "harbor_print_billing"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  }
+}

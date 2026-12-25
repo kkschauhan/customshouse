@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "harbor_print_billing",
+  "front_man": "harbor_print_billing",
+  "available": false,
+  "reason": "This is a static bundle; a public MCP facade requires an application host."
+}

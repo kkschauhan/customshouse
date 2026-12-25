@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "kestrel_paper_billing",
+      "front_man": "kestrel_paper_billing",
+      "aliases": [
+        "kestrel_paper_billing",
+        "kestrel_paper_billing"
+      ],
+      "url": "kestrel_paper_billing"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
