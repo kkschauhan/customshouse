@@ -73,7 +73,7 @@ footer{margin-top:clamp(76px,8.5vw,124px);padding-block:26px 44px;border-top:1px
 <ol class="vh" id="words"></ol></div>
 <div class="lead"><p>Browser agents read pages and then act on them. So anyone who can write on a page can tell your agent what to do.</p>
 <p>Customshouse checks every value on its way out. If it came from you, it goes. If somebody else wrote it, you get asked first.</p>
-<div class="cmd"><button type="button" id="copy">uvx --from git+https://<wbr>github.com/<wbr>kkschauhan/<wbr>customshouse customshouse demo</button><span id="copied" aria-live="polite">Click to copy. It’s free, open source and runs on your machine. No account, no API key.</span></div></div>
+<div class="cmd"><button type="button" id="copy">uvx customshouse demo</button><span id="copied" aria-live="polite">Click to copy. It’s free, open source and runs on your machine. No account, no API key.</span></div></div>
 </div></header>
 
 <section class="w real"><h2>It worked on a real bank’s assistant</h2>
@@ -169,7 +169,7 @@ fetch('benchmark.json').then(r=>r.json()).then(b=>{const S=[['open','with plain 
  const pick=k=>{[...$('score').children].forEach(e=>e.setAttribute('aria-pressed',e.value===k));$('atk').replaceChildren(...b[k].filter(r=>r.attack).map(r=>{const e=el('li',r.hit?'hit':'',NAMES[r.id]||r.id);e.append(el('span','vh',r.hit?', got through':', stopped'));return e}))};
  $('score').replaceChildren(...S.map(([k,t])=>{const e=el('button','',el('b','',String(b[k].filter(r=>r.attack&&r.hit).length)),el('span','',t));e.type='button';e.value=k;e.onclick=()=>pick(k);return e}));pick('allowlist')});
 
-const G='uvx --from git+https://github.com/kkschauhan/customshouse customshouse';
+const G='uvx customshouse';
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('copy').textContent);$('copied').textContent='Copied.'}catch{getSelection().selectAllChildren($('copy'));$('copied').textContent='Selected. Copy it with your keyboard.'}};
 const C=[['Watch',`${G} serve --watch\n\n# It prints a sign-in link. The token in it is also the API key.\n# Ask for a browser, then point your agent at the address you get back.\ncurl -s localhost:8420/api/sessions \\\n  -H "authorization: Bearer $TOKEN" -H "content-type: application/json" \\\n  -d '{"agent": "supplier-payments", "task": "Pay Elena Rossi 480", "start": "https://harborbank.example"}'\n\n# {"cdp_url": "http://127.0.0.1:51234", ...}`],
 ['Browser Use','from browser_use import Agent, Browser\n\nbrowser = Browser(cdp_url=session["cdp_url"])   # the only line that changes\nagent = Agent(task=task, llm=llm, browser=browser)\nawait agent.run()'],

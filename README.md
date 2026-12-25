@@ -9,7 +9,7 @@ Browser agents read pages and then act on them, so anyone who can write on a pag
 Customshouse checks every value on its way out of the browser. If it came from you, it goes. If somebody else wrote it, you get asked first.
 
 ```bash
-uvx --from git+https://github.com/kkschauhan/customshouse customshouse demo
+uvx customshouse demo
 ```
 
 That opens a working console with eight simulated agents. It needs no API key, model or account. You can also [try the engine in your browser](https://kkschauhan.github.io/customshouse/).
@@ -108,7 +108,7 @@ customshouse replay pay.json -p amount=55     # seconds, no model, same checks
 **From an MCP client.** You approve each task in the console before the browser opens.
 
 ```json
-{ "mcpServers": { "customshouse": { "command": "uvx", "args": ["--from", "customshouse[mcp] @ git+https://github.com/kkschauhan/customshouse", "customshouse", "mcp"] } } }
+{ "mcpServers": { "customshouse": { "command": "uvx", "args": ["--from", "customshouse[mcp]", "customshouse", "mcp"] } } }
 ```
 
 **With passwords.** The model works with a name. The value goes only to the site it belongs to: `--secret password=BANK_PW@https://harborbank.example`.
