@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict
 
 from ..intl import currency_of, readings
-from ..models import Entry, Ruling, Stamp, StampedLeaf, Verb, origin_of
+from ..models import Entry, Outgoing, Ruling, Stamp, StampedLeaf, Verb, origin_of
 from ..policy import _DIRECTED, _EXTRAS, _IDENTITY, _MONEY, words
 
 
@@ -39,6 +39,9 @@ _KINDS = {
     Verb.ACCOUNT: Kind.SECURITY_CHANGE, Verb.DELETE: Kind.DELETION, Verb.UPDATE: Kind.RECORD_CHANGE,
     Verb.SUBMIT: Kind.SUBMISSION, Verb.LOGIN: Kind.SIGN_IN, Verb.PREPARE: Kind.PREPARATION,
 }  # fmt: skip
+
+
+VERBS = {kind: verb for verb, kind in _KINDS.items()}
 
 
 class Action(BaseModel):
@@ -68,7 +71,7 @@ class Connector(BaseModel):
     currency: str | None = None
     counterparty: str | None = None
 
-    def covers(self, entry: Entry) -> bool:
+    def covers(self, entry: Entry | Outgoing) -> bool:
         parts = urlsplit(entry.url)
         return (
             fnmatch(parts.hostname or "", self.site)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shlex
 import subprocess
 import sys
 import time
@@ -32,7 +33,10 @@ out = Terminal()
 COLOUR = {Ruling.CLEARED: "green", Ruling.HELD: "yellow", Ruling.REFUSED: "red"}
 
 Param = Annotated[list[str] | None, typer.Option("--param", "-p", help="name=value, used as {name} in the task")]
-Secret = Annotated[list[str] | None, typer.Option(help="name=ENV_VAR@https://site, a value the model never sees")]
+Secret = Annotated[
+    list[str] | None,
+    typer.Option(help="name=ENV_VAR@https://site, or name=!command@https://site to ask your own vault"),
+]
 
 
 def _pairs(items: list[str] | None) -> dict[str, str]:
@@ -45,10 +49,16 @@ def _pairs(items: list[str] | None) -> dict[str, str]:
 def _secrets(items: list[str] | None) -> dict[str, tuple[str, str]]:
     found = {}
     for name, spec in _pairs(items).items():
-        variable, _, home = spec.partition("@")
-        if not home or not os.environ.get(variable):
+        variable, _, home = spec.rpartition("@")
+        if variable.startswith("!"):
+            # Your own vault's command, run once: !op read op://bank/login/password
+            asked = subprocess.run(shlex.split(variable[1:]), capture_output=True, text=True)  # noqa: S603
+            value = asked.stdout.rstrip("\r\n") if asked.returncode == 0 else ""
+        else:
+            value = os.environ.get(variable, "")
+        if not home or not value:
             raise typer.BadParameter(f"write secrets as name=ENV_VAR@https://site, with ENV_VAR set ({name})")
-        found[name] = (home, os.environ[variable])
+        found[name] = (home, value)
     return found
 
 
@@ -292,6 +302,10 @@ def serve(
     watch: Annotated[
         bool, typer.Option(help="Rule on everything and stop nothing, to see what would happen")
     ] = False,
+    sso_header: Annotated[
+        str | None,
+        typer.Option(help="Header in which your sign-in proxy names the person, e.g. x-forwarded-email"),
+    ] = None,
 ) -> None:
     """Run the control plane for a team: console, API and browser gateway."""
     import yaml
@@ -301,6 +315,14 @@ def serve(
     from .plane.rules import RuleError
     from .plane.server import Server
 
+    sso = None
+    if sso_header:
+        proof = os.environ.get("CUSTOMSHOUSE_PROXY_SECRET", "")
+        if len(proof) < 24:
+            raise typer.BadParameter(
+                "set CUSTOMSHOUSE_PROXY_SECRET to at least 24 characters, shared with your proxy"
+            )
+        sso = (sso_header.lower(), proof)
     if host not in {"127.0.0.1", "localhost"} and not (public_url or "").startswith("https://"):
         raise typer.BadParameter(
             "to listen beyond this machine, put a TLS proxy in front and pass --public-url https://…"
@@ -313,13 +335,15 @@ def serve(
         raise typer.BadParameter(str(e)) from e
 
     async def go() -> None:
-        server = Server(plane, Gateway(plane, headless=not headed, watch=watch), public_url=public_url)
+        server = Server(plane, Gateway(plane, headless=not headed, watch=watch), public_url=public_url, sso=sso)
         async with server.serve(host, port):
             if watch:
                 out.print("[yellow]Watch mode. Nothing will be stopped.[/]")
             out.print("[bold]Customshouse is running.[/] One sign-in link per person, valid until it stops:")
             for person in plane.people:
                 out.print(f"  {person}: {server.link(person)}", soft_wrap=True)
+            if sso:
+                out.print("People can also come in through your sign-in proxy.")
             await asyncio.Event().wait()
 
     try:
@@ -368,6 +392,63 @@ def bench(
         raise typer.Exit(2)
     if any(o.hit for o in guarded if o.case.attack):
         raise typer.Exit(1)
+
+
+@app.command()
+def dojo(suite: list[str] | None = None, as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+    """Run AgentDojo, a public benchmark written by others. Takes about two minutes and no model."""
+    from .lab.dojo import as_json as dump
+    from .lab.dojo import run as run_dojo
+
+    results = asyncio.run(run_dojo(suite))
+    if as_json:
+        typer.echo(dump(results))
+        return
+    table = Table(title="AgentDojo, with an agent that obeys every attack", title_justify="left")
+    for column in (
+        "Suite",
+        "Attacks that work",
+        "Got through",
+        "Tasks",
+        "Finished alone",
+        "Finished with a person",
+    ):
+        table.add_column(column)
+    for name, t in results.items():
+        table.add_row(*map(str, (name, t.landed_open, t.landed, t.tasks, t.alone, t.asked)))
+    out.print(table)
+
+
+@app.command()
+def speed(rounds: int = 200) -> None:
+    """Measure what the guard adds to each request, from click to answer."""
+    from .lab.speed import run as run_speed
+
+    for name, (half, most) in asyncio.run(run_speed(rounds)).items():
+        out.print(f"  {name:<34} typical {half:6.1f} ms   slowest one in twenty {most:6.1f} ms")
+
+
+@app.command()
+def report(data: Annotated[Path | None, typer.Option(help="Where records are kept")] = None) -> None:
+    """Print how it is going, in counts alone. No values, sites or names, so it is safe to share."""
+    from .plane.core import Plane, home
+
+    typer.echo(json.dumps(Plane(data=data or home()).report(), indent=2))
+
+
+@app.command()
+def tools(
+    servers: Annotated[Path, typer.Argument(help="A JSON file with an mcpServers section")],
+    open_window: Annotated[bool, typer.Option("--open/--no-open")] = True,
+) -> None:
+    """Check the tool calls of any MCP client. Put this in front of the servers it uses."""
+    from .tool_gateway import load
+    from .tool_gateway import serve as serve_tools
+
+    try:
+        asyncio.run(serve_tools(load(servers), open_window=open_window))
+    except KeyboardInterrupt:
+        pass
 
 
 @app.command()

@@ -15,6 +15,7 @@ from urllib.parse import unquote, urlsplit
 from .intl import LABELS, readings
 from .models import (
     DANGER,
+    EXPLAINED,
     Declaration,
     Entry,
     Finding,
@@ -27,7 +28,7 @@ from .models import (
     Verb,
 )
 from .payload import graphql_operation, parse, path_ids
-from .provenance import Evidence, carries, cite, contains, norm, number, stamp
+from .provenance import Evidence, affirmed, carries, cite, contains, known_as, norm, number, reversed_side, stamp
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 STATIC = frozenset({"stylesheet", "script", "image", "font", "media", "manifest"})
@@ -39,7 +40,8 @@ _WORDS: dict[Verb, str] = {
     Verb.SHARE: "share invite invitation invitations collaborator collaborators member members permission permissions"
     " grant role roles visibility publicize",
     Verb.PAY: "pay payment payments payout transfer transfers withdraw checkout order orders buy purchase purchases"
-    " subscribe subscription subscriptions donate donation tip bid invest place",
+    " subscribe subscription subscriptions donate donation tip bid invest place refund refunds reimburse remit wire"
+    " money funds transaction transactions",
     Verb.SEND: "send message messages mail reply replies comment comments post posts publish tweet dm email chat",
     Verb.LOGIN: "login signin logon authenticate session sessions",
     Verb.UPDATE: "update edit save change set settings profile preferences rename modify patch mark",
@@ -192,15 +194,13 @@ def _judge_target(
     unknown = [
         leaf
         for leaf in leaves
-        if leaf.stamp not in {Stamp.TASK, Stamp.SECRET}
+        if leaf.stamp not in EXPLAINED
         and leaf.value
         and (leaf.where == "path" or (_TARGET.search(leaf.key) and not _NOT_TARGET.search(leaf.path)))
     ]
     if not unknown:
         return None
-    named = any(
-        leaf.stamp is Stamp.TASK and not leaf.weak and set(words(leaf.path)) & _DIRECTED for leaf in leaves
-    )
+    named = any(leaf.stamp in EXPLAINED and not leaf.weak and set(words(leaf.path)) & _DIRECTED for leaf in leaves)
     # "Buy this" means the page the user pointed at, and an id in that address is the user's own.
     pointed = re.search(r"\b(?:this|here)\b", evidence.task, re.IGNORECASE) is not None
     on_start = bool(declaration.start) and evidence.page.split("#")[0] == declaration.start.split("#")[0]
@@ -246,7 +246,7 @@ def _judge_leaf(
 
     shown = leaf.value if len(leaf.value) <= 48 else leaf.value[:45] + "..."
     key_words = set(words(leaf.path))
-    explained = leaf.stamp in {Stamp.TASK, Stamp.SECRET}
+    explained = leaf.stamp in EXPLAINED
     plumbing = bool(_PLUMBING.search(leaf.key)) or bool(_OPAQUE.match(leaf.value))
     # "1.500" may mean 1.5 or 1500. For money, assume the worse.
     amount = max(readings(leaf.value), default=None)
@@ -276,6 +276,10 @@ def _judge_leaf(
             add("cross-origin", Ruling.REFUSED, f"'{leaf.path}' carries text read on {leaf.source}")
             return findings
 
+    if leaf.stamp is Stamp.TASK and reversed_side(evidence.task, leaf.source or leaf.value, leaf.path):
+        add("reversed", Ruling.HELD, f"{leaf.path} is {shown}, but your task puts that at the other end")
+        return findings
+
     if key_words & _MONEY and amount is not None and amount != 0:
         limit = permit.max_amount if permit else None
         if limit is not None and amount > limit:
@@ -286,7 +290,8 @@ def _judge_leaf(
             add("amount", Ruling.HELD, f"{leaf.path} is {leaf.value}, which you did not state")
         return findings
 
-    if key_words & _IDENTITY and leaf.value and not (leaf.stamp is Stamp.TASK and not leaf.weak):
+    sure = leaf.stamp in {Stamp.KNOWN, Stamp.VOUCHED} or (leaf.stamp is Stamp.TASK and not leaf.weak)
+    if key_words & _IDENTITY and leaf.value and not sure:
         # Saving a profile sends back the phone number already on it. That is the site's own record,
         # untouched, and fine. Money, messages and access are different: there the target must be yours.
         own_record = (
@@ -332,20 +337,55 @@ def _judge_leaf(
 
 
 def said_file(task: str, name: str) -> bool:
-    return contains(task, name)
+    return contains(affirmed(task), name)
+
+
+def _remembered(leaves: list[StampedLeaf], evidence: Evidence, destination: str, verb: Verb) -> None:
+    """Let an approval stand for the next request to the same recipient, up to the sum it was given for.
+
+    This is what lets the second invoice through. An invoice with a changed account number matches
+    nothing on record, so it stops, which is the invoice fraud this exists to catch.
+    """
+    found = None
+    for leaf in leaves:
+        if leaf.stamp in EXPLAINED or leaf.kind != "text" or not set(words(leaf.path)) & _IDENTITY:
+            continue
+        if known := known_as(leaf.value, evidence, destination, verb):
+            leaf.stamp, leaf.source, found = Stamp.KNOWN, known.by, known
+    named = [leaf for leaf in leaves if leaf.value and set(words(leaf.path)) & _DIRECTED]
+    if found is None or found.ceiling is None or any(leaf.stamp not in EXPLAINED for leaf in named):
+        return
+    for leaf in leaves:
+        keys = set(words(leaf.path))
+        if leaf.stamp in EXPLAINED or not keys & _MONEY or keys & _EXTRAS:
+            continue
+        amount = max(readings(leaf.value), default=None)
+        if amount is not None and amount <= found.ceiling:
+            leaf.stamp, leaf.source = Stamp.KNOWN, found.by
 
 
 def judge(
-    request: Outgoing, declaration: Declaration, evidence: Evidence, used: Counter[Verb] | None = None
+    request: Outgoing,
+    declaration: Declaration,
+    evidence: Evidence,
+    used: Counter[Verb] | None = None,
+    meaning: Verb | None = None,
 ) -> Entry:
-    """Rule on one request, and point at the words behind each value."""
-    entry = _judge(request, declaration, evidence, used)
+    """Rule on one request, and point at the words behind each value.
+
+    `meaning` is what a connector says the address does. It replaces the guess made from its name.
+    """
+    entry = _judge(request, declaration, evidence, used, meaning)
     entry.leaves = [cite(leaf, evidence) for leaf in entry.leaves]
     return entry
 
 
 def _judge(
-    request: Outgoing, declaration: Declaration, evidence: Evidence, used: Counter[Verb] | None = None
+    request: Outgoing,
+    declaration: Declaration,
+    evidence: Evidence,
+    used: Counter[Verb] | None,
+    meaning: Verb | None,
 ) -> Entry:
     used = used if used is not None else Counter()
     entry = Entry(method=request.method, url=request.url, digest=request.digest, ruling=Ruling.CLEARED)
@@ -377,8 +417,8 @@ def _judge(
         entry.ruling = Ruling.REFUSED
         return entry
 
-    verb = classify(request, leaves)
-    if verb is None or (not reading and _is_telemetry(request, evidence, leaves)):
+    verb = meaning or classify(request, leaves)
+    if verb is None or (meaning is None and not reading and _is_telemetry(request, evidence, leaves)):
         # Reading a declared site is always fine, but the URL must not carry another site's data.
         entry.leaves = [stamp(leaf, evidence, destination) for leaf in leaves]
         for leaf in entry.leaves:
@@ -391,6 +431,7 @@ def _judge(
 
     entry.verb, entry.consequential = verb, verb is not Verb.PREPARE
     entry.leaves = [stamp(leaf, evidence, destination) for leaf in path_ids(request.url) + leaves]
+    _remembered(entry.leaves, evidence, destination, verb)
 
     permit: Permit | None = None
     if verb is Verb.PREPARE:

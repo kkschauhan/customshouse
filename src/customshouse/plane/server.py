@@ -45,6 +45,14 @@ class Decision(BaseModel):
     digest: str
     seconds: float | None = None
     stop_run: bool = False
+    remember: bool = False  # let the next one to the same recipient go, up to this amount
+    needless: bool = False  # it should not have asked
+
+
+class Forget(BaseModel):
+    site: str
+    agent: str
+    value: str
 
 
 class Consent(BaseModel):
@@ -74,7 +82,9 @@ class NewSession(BaseModel):
 
 class Server:
     def __init__(self, plane: Plane, gateway: Gateway | None = None, *, public_url: str | None = None,
-                 demo: bool = False) -> None:  # fmt: skip
+                 demo: bool = False, sso: tuple[str, str] | None = None) -> None:  # fmt: skip
+        # (header, secret): a sign-in proxy in front names the person, and proves it is the proxy.
+        self.sso = sso
         self.plane, self.gateway, self.demo = plane, gateway or Gateway(plane), demo
         self.tokens = {name: secrets.token_urlsafe(24) for name in plane.people}
         self._by_hash = {_hash(t): name for name, t in self.tokens.items()}
@@ -94,6 +104,13 @@ class Server:
         origin = request.headers.get("origin")
         if origin and origin != self.base:
             raise HTTPException(403, "Unexpected origin")
+        if self.sso:
+            header, secret = self.sso
+            if secrets.compare_digest(request.headers.get("x-customshouse-proxy", "").encode(), secret.encode()):
+                named = request.headers.get(header, "")
+                if named in self.plane.people:
+                    return named
+                raise HTTPException(403, "You are signed in, but not listed in the configuration")
         bearer = request.headers.get("authorization", "").removeprefix("Bearer ")
         person = self._by_hash.get(_hash(bearer or request.cookies.get("ch", "")))
         if person is None:
@@ -161,6 +178,21 @@ class Server:
         async def reviewers(_: str = person) -> Any:
             return plane.reviewers()
 
+        @app.get("/api/known")
+        async def known(_: str = person) -> Any:
+            return plane.store.all(
+                "select site, agent, verb, value, name, ceiling, person, at from known order by at desc"
+            )
+
+        @app.post("/api/known/forget")
+        async def forget(body: Forget, who: str = person) -> Any:
+            plane.forget(who, body.site, body.agent, body.value)
+            return {"ok": True}
+
+        @app.get("/api/report")
+        async def report(_: str = person) -> Any:
+            return plane.report()
+
         @app.get("/web/{name}")
         async def asset(name: str) -> Response:
             kinds = {"threads.js": "text/javascript", "sans.woff2": "font/woff2", "sans-ext.woff2": "font/woff2"}
@@ -201,7 +233,8 @@ class Server:
 
         @app.post("/api/decide")
         async def decide(body: Decision, who: str = person) -> Any:
-            extra: dict[str, Any] = {"seconds": body.seconds, "stop_run": body.stop_run}
+            extra: dict[str, Any] = {"seconds": body.seconds, "stop_run": body.stop_run,
+                                     "remember": body.remember, "needless": body.needless}  # fmt: skip
             return {"ok": True, "drill": plane.decide(who, body.run, body.n, body.yes, body.digest, **extra)}
 
         @app.post("/api/consent")

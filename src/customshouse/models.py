@@ -6,6 +6,7 @@ import hashlib
 import time
 from decimal import Decimal
 from enum import StrEnum
+from fnmatch import fnmatchcase
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
@@ -41,16 +42,21 @@ DANGER = {verb: rank for rank, verb in enumerate(Verb)}
 
 
 class Stamp(StrEnum):
-    """Where a value came from. Only TASK and SECRET carry the user's authority."""
+    """Where a value came from. Only the first four carry anybody's authority."""
 
     TASK = "task"  # the user's own words
     SECRET = "secret"  # noqa: S105 - a vault value, sent only to the origin it belongs to
+    KNOWN = "known"  # a person approved this exact value for this site before
+    VOUCHED = "vouched"  # copied from a page the company has said it trusts
     CHOSEN = "chosen"  # the agent picked this option; the task does not name it
     READ = "read"  # copied from a web page
     WRITTEN = "written"  # composed by the model
     LINK = "link"  # arrived in the address of a page the agent opened
     SITE = "site"  # put there by the site and never touched by the agent
     SCRIPT = "script"  # appeared in the request with no visible source
+
+
+EXPLAINED = frozenset({Stamp.TASK, Stamp.SECRET, Stamp.KNOWN, Stamp.VOUCHED})
 
 
 class Ruling(StrEnum):
@@ -78,6 +84,33 @@ class Flow(BaseModel):
 
     source: str
     to: str
+
+
+class Known(BaseModel):
+    """A recipient a person has already approved on one site, and the most they have approved for it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    site: str
+    verb: Verb
+    value: str
+    ceiling: Decimal | None = None
+    by: str = ""
+
+
+class Source(BaseModel):
+    """A page whose contents may be acted on, such as approved invoices in the company's own finance system.
+
+    Name the narrowest address that works. Anyone who can write on that page can act with your authority.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    page: str  # an address pattern, e.g. "https://erp.example/invoices/approved/*"
+    label: str = ""
+
+    def covers(self, url: str) -> bool:
+        return fnmatchcase(url.split("#")[0].split("?")[0], self.page)
 
 
 class Declaration(BaseModel):

@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "customshouse"
-version = "0.1.0"
-description = "Checks what an AI browser agent is about to submit, finds out who wrote each value, and holds the ones you didn't ask for."
+version = "0.2.0"
+description = "Checks what an AI agent is about to do in a browser or through its tools, finds out who wrote each value, and holds the ones you didn't ask for."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -37,7 +37,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-mcp = ["mcp>=1.10"]
+mcp = ["mcp>=2"]
 otel = ["opentelemetry-api>=1.25"]
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "hypothesis>=6.100", "ruff>=0.6", "mypy>=1.11", "types-PyYAML"]
 

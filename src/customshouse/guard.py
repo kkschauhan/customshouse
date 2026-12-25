@@ -11,7 +11,7 @@ import base64
 import contextlib
 import tempfile
 from collections import Counter
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager
 from typing import Any
 from urllib.parse import urlsplit
@@ -28,7 +28,7 @@ from playwright.async_api import (
 from playwright.async_api import Error as PlaywrightError
 
 from .manifest import Manifest
-from .models import Declaration, Entry, Finding, Outgoing, Picture, Ruling, Verb, origin_of
+from .models import DANGER, Declaration, Entry, Finding, Known, Outgoing, Picture, Ruling, Source, Verb, origin_of
 from .payload import parse
 from .policy import SAFE_METHODS, STATIC, judge
 from .provenance import Control, Evidence, carries, norm
@@ -151,6 +151,10 @@ WATCHER = r"""
 """
 
 
+class Unguarded(RuntimeError):
+    pass
+
+
 async def deny_all(_: Entry) -> bool:
     """The default approver. With nobody to ask, whatever is not cleared does not leave."""
     return False
@@ -171,7 +175,18 @@ class Guard:
         review: Callable[[Entry], None] | None = None,
         watch: bool = False,
         pictures: bool = False,
+        private: Callable[[str], bool] = lambda _: False,
+        known: Callable[[], list[Known]] = list,
+        sources: Iterable[Source] = (),
+        meaning: Callable[[Outgoing], Verb | None] = lambda _: None,
+        release: Iterable[Verb] = (),
+        without_proxy: bool = False,
     ) -> None:
+        if proxy is None and not without_proxy:
+            raise Unguarded(
+                "Guard needs an EgressProxy, or a page could reach other sites around it. Use guarded_browser, "
+                "or pass without_proxy=True if something else confines this browser's connections"
+            )
         self.context = context
         self.declaration = declaration
         self.approver = approver
@@ -184,6 +199,14 @@ class Guard:
         # Watch mode rules on everything and stops nothing. It is for finding out, not for safety.
         self.watch = watch
         self.pictures = pictures
+        self.private = private  # sites that are never photographed
+        self.known = known
+        self.sources = list(sources)
+        self.meaning = meaning
+        # What may go when nobody answers in time. Only steps that are easy to take back can be listed.
+        self.release = frozenset(release)
+        if any(DANGER[v] > DANGER[Verb.UPDATE] for v in self.release):
+            raise ValueError("only prepare, submit and update may be released without an answer")
         self.evidence = Evidence(
             task=declaration.task,
             secrets={name: (origin_of(origin), value) for name, (origin, value) in (secrets or {}).items()},
@@ -243,6 +266,10 @@ class Guard:
         if state["used"]:
             self._control_used = str(state["used"])[:200]
         seen = self.evidence.reads.get(origin, "")
+        for trusted in self.sources:
+            if state["text"] and trusted.covers(str(state["url"])):
+                label = trusted.label or trusted.page
+                self.evidence.vouched[label] = str(state["text"])[:READ_CAP]
         if state["text"] and state["text"] not in seen:
             self.evidence.reads[origin] = (state["text"] + "\n" + seen)[:READ_CAP]
 
@@ -272,6 +299,8 @@ class Guard:
             links=self.evidence.links,
             page=self.evidence.page,
             headings=self.evidence.headings,
+            known=self.known(),
+            vouched=dict(self.evidence.vouched),
         )
 
     # The wire
@@ -312,7 +341,7 @@ class Guard:
     async def _inspect(self, route: Route, request: Request) -> None:
         outgoing = await self._outgoing(request)
         if outgoing.method in SAFE_METHODS:
-            entry = judge(outgoing, self.declaration, self._snapshot(outgoing.origin), self.used)
+            entry = self._judge(outgoing)
             if not entry.consequential and entry.verb is None:
                 await self._pass_read(route, outgoing, entry)
                 return
@@ -323,6 +352,10 @@ class Guard:
                 await route.abort("aborted")
                 return
             await self._send(route, outgoing)
+
+    def _judge(self, outgoing: Outgoing) -> Entry:
+        evidence = self._snapshot(outgoing.origin)
+        return judge(outgoing, self.declaration, evidence, self.used, self.meaning(outgoing))
 
     async def _pass_read(self, route: Route, outgoing: Outgoing, entry: Entry) -> None:
         if entry.ruling is not Ruling.CLEARED:
@@ -347,7 +380,7 @@ class Guard:
             entry.ruling = max(before, entry.ruling, key=order.index)
 
     async def _decide(self, outgoing: Outgoing) -> bool:
-        entry = judge(outgoing, self.declaration, self._snapshot(outgoing.origin), self.used)
+        entry = self._judge(outgoing)
         self._count += 1
         entry.id = self._count
         if self.contract and entry.consequential and entry.ruling is not Ruling.REFUSED:
@@ -361,15 +394,16 @@ class Guard:
             self._record(entry)
             return True
         if entry.ruling is Ruling.HELD:
-            if self.pictures and not self.evidence.secrets:
+            if self.pictures and not self.evidence.secrets and not self.private(outgoing.url):
                 entry.picture = await self._picture(entry)
             if self.on_entry:
                 self.on_entry(entry)
             try:
                 approved = await asyncio.wait_for(self.approver(entry), self.approval_timeout)
+                entry.decided_by = "unattended" if self.approver is deny_all else "person"
             except TimeoutError:
-                approved = False
-            entry.decided_by = "unattended" if self.approver is deny_all else "person"
+                approved = entry.verb in self.release
+                entry.decided_by = "unattended"
             entry.sent = approved is True
         else:
             entry.sent = entry.ruling is Ruling.CLEARED

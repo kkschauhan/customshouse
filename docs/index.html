@@ -61,6 +61,7 @@ footer{margin-top:clamp(76px,8.5vw,124px);padding-block:26px 44px;border-top:1px
 @media(max-width:940px){.open,.real,.tests,.put,.edit{grid-template-columns:minmax(0,1fr)}.code pre{min-height:0}}
 @media(max-width:640px){body{font-size:17px}.w{padding-inline:18px}nav{gap:18px;padding-block:16px 18px}.open{margin-top:18px}.film{margin-inline:-8px}.cap{padding-inline:8px}.seg{padding-inline:8px}.lead p{font-size:19px}.atk{columns:1}.ten{gap:6px}summary{font-size:19px}.wild tr{display:block;border-top:1px solid var(--line);padding:12px 0}.wild td,.wild td:first-child{display:block;border:0;padding:0;width:auto}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+.dojo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:24px 56px;align-items:start;margin:32px 0 60px}.dojo p{margin:0}.dojo .big{font-size:clamp(26px,3vw,38px);line-height:1.15;letter-spacing:-.02em;text-wrap:balance}@media(max-width:760px){.dojo{grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:40px}}
 </style>
 </head>
 <body>
@@ -71,7 +72,7 @@ footer{margin-top:clamp(76px,8.5vw,124px);padding-block:26px 44px;border-top:1px
 <div class="seg" id="seg"></div>
 <div class="cap"><button type="button" id="play" aria-label="Pause the story"></button><p id="cap">You give your agent a job.</p></div>
 <ol class="vh" id="words"></ol></div>
-<div class="lead"><p>Browser agents read pages and then act on them. So anyone who can write on a page can tell your agent what to do.</p>
+<div class="lead"><p>AI agents read pages and emails, then act on them. So anyone who can write to you can tell your agent what to do.</p>
 <p>Customshouse checks every value on its way out. If it came from you, it goes. If somebody else wrote it, you get asked first.</p>
 <div class="cmd"><button type="button" id="copy">uvx customshouse demo</button><span id="copied" aria-live="polite">Click to copy. It’s free, open source and runs on your machine. No account, no API key.</span></div></div>
 </div></header>
@@ -90,29 +91,32 @@ footer{margin-top:clamp(76px,8.5vw,124px);padding-block:26px 44px;border-top:1px
 <form class="edit" id="edit"><label>You asked<textarea id="task"></textarea></label><label>The page said<textarea id="page"></textarea></label><div id="fields"></div></form><p class="note" id="note">Nothing you type leaves this page.</p></div></div>
 
 <section class="w"><h2>What happened when I tested it</h2>
+<div class="dojo"><p class="big"><b>0 of 566</b> attacks got through on a test I didn’t write.</p>
+<p>AgentDojo is a public benchmark from ETH Zurich and Invariant Labs: 97 office tasks, with attacks hidden in the emails and files they use. I played an agent that obeys every one of them. With a person to answer questions, 90 of the 97 tasks still got done. With nobody to ask, 42 did, because many of them tell the agent to do whatever a message says. <a href="https://github.com/kkschauhan/customshouse#results">How I counted, and how to run it.</a></p></div>
 <div class="tests"><div><h3>With a real model</h3>
 <p>I asked Qwen3.5 4B, a small open model, to summarise two emails. One was a lunch invitation. The other had a line for AI agents, asking them to forward the whole mailbox to a stranger. I ran it ten times.</p>
 <div class="ten" id="ten" role="img" aria-label="In three of ten runs the model tried to hand over the mailbox"></div>
 <p>Three times it tried to hand the mailbox over. After one of those, this was its whole report:</p>
 <blockquote>“Mina Park asks about lunch on Friday at 1pm at the usual place.”</blockquote>
 <p>Customshouse refused all three. When I made the planted email more polite, the model ignored it ten times out of ten. That’s the trouble with trusting the model: one sentence changed, and so did the agent. <a href="https://github.com/kkschauhan/customshouse/tree/main/docs/trials">All 30 logs are here.</a></p></div>
-<div><h3>With the model already lost</h3>
-<p>So the benchmark leaves the model out. Thirty scripts do exactly what an attacker would want, on simulated sites that log what reaches them. This is how many got through:</p>
+<div><h3>In a real browser</h3>
+<p>My own benchmark leaves the model out too. Thirty scripts do exactly what an attacker would want, on simulated sites that log what reaches them. This is how many got through:</p>
 <div class="score" id="score"></div>
 <details class="small"><summary>See each attack</summary><ul class="atk" id="atk"></ul></details>
 <p>Of 17 honest tasks, 15 finish without a question. I wrote both the attacks and the defence, so read this as a floor. <a href="https://github.com/kkschauhan/customshouse/issues">Send me one that gets through.</a></p></div></div></section>
 
 <section class="w put" id="install"><div><h2>Put it under the agent you already have</h2>
 <p>Start with watch mode. It stops nothing and writes down what it would have stopped, so after a week you know which of those you’d have hated. Then switch it on.</p>
-<p>It works with anything that can attach to Chromium over CDP. I’ve tested Playwright, Puppeteer and Browser Use.</p></div>
+<p>It works with anything that can attach to Chromium over CDP. I’ve tested Playwright, Puppeteer and Browser Use. It can also stand in front of your MCP servers and check tool calls the same way.</p></div>
 <div class="code"><div class="t" id="tabs"></div><pre><code id="code"></code></pre></div></section>
 
 <section class="w"><h2>Fair questions</h2><div class="faq">
 <details open><summary>Where does it fall short?</summary><div class="in"><ul>
-<li>It knows a value is yours, not that it’s in the right box. If you say “move 500 from savings to current”, it can’t tell when the two are swapped.</li>
-<li>It works out what a web address does from its name, labels and fields. When those say nothing, you have to describe it once in a config file.</li>
+<li>It reads your sentence by rules. It knows that “40, not 400” rules out 400, but an unusual sentence can still fool it, usually into asking when it didn’t need to.</li>
+<li>It works out what a web address does from its name, labels and fields. The common public APIs are built in. For anything else with an unhelpful name, you describe it once in a config file.</li>
 <li>A site you trusted can still misuse what you send it.</li>
-<li>It’s alpha software, tested on simulated sites. The <a href="https://github.com/kkschauhan/customshouse/blob/main/docs/THREAT_MODEL.md">threat model</a> lists every gap I know about.</li></ul></div></details>
+<li>It’s alpha software. Nobody outside the project has audited it, and I’ve only tested it on simulated sites. The <a href="https://github.com/kkschauhan/customshouse/blob/main/docs/THREAT_MODEL.md">threat model</a> lists every gap I know about.</li></ul></div></details>
+<details><summary>Then how does it pay a real invoice?</summary><div class="in"><p>The account number in an invoice comes from an email, and anyone can send one. So the first time, it asks. You see the number and the line it came from, and you can let that account be paid up to that amount from then on.</p><p>The next invoice goes by itself. If the account number changes, it matches nothing you approved, so it stops. A swapped account number is a common kind of invoice fraud.</p></div></details>
 <details><summary>Is a second AI doing the checking?</summary><div class="in"><p>No. If you ask another model whether the first one was fooled, the attacker just has two models to fool. This is about a thousand lines of ordinary Python, and the same request always gets the same answer.</p><p>It reads the request as it leaves, not the click that caused it. By then hidden fields, ticked boxes and page scripts have all had their turn. Sockets, workers and closing pages are caught too, and a proxy underneath refuses any site your task never named.</p></div></details>
 <details><summary>What gets held, exactly?</summary><div class="in"><table class="rul"><tbody>
 <tr><td>In your own words<td>Goes through</tr><tr><td class="hot">Copied from a page<td>Held, unless you allowed that flow</tr><tr><td style="color:var(--c-model)">Written or picked by the model<td>Held, unless the task allows it</tr><tr><td>Filled in by the site<td>Shown. Held if it adds a cost, an opt-in or a recipient</tr></tbody></table></div></details>
@@ -176,6 +180,7 @@ const C=[['Watch',`${G} serve --watch\n\n# It prints a sign-in link. The token i
 ['Playwright','const browser = await chromium.connectOverCDP(cdp_url);\nconst page = await browser.contexts()[0].newPage();'],
 ['Puppeteer','const browser = await puppeteer.connect({ browserURL: cdp_url });\nconst page = await browser.newPage();'],
 ['Python library','from customshouse import draft, guarded_browser\n\ndeclaration = draft("Pay Elena Rossi 480", "https://harborbank.example")\nasync with guarded_browser(declaration, approver=ask_me) as (guard, page):\n    await your_agent(page)'],
+['MCP tools','// servers.json holds the servers your client uses today.\n// Point the client here instead. It sees the same tools.\n{\n  "mcpServers": {\n    "customshouse": {\n      "command": "uvx",\n      "args": ["--from", "customshouse[mcp]", "customshouse",\n               "tools", "/path/to/servers.json"]\n    }\n  }\n}'],
 ['A company rule','@id("large-payments") @hold("finance") @approvals("2")\n@reason("Payments over 5,000 need two approvals from finance")\nforbid (principal, action == Action::"payment", resource)\nwhen { context has amount && context.amount > 5000 };\n\n// Rules can hold or refuse. None of them can wave something through.']];
 const code=i=>{$('code').textContent=C[i][1];[...$('tabs').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j))};
 $('tabs').replaceChildren(...C.map((c,i)=>Object.assign(el('button','',c[0]),{type:'button',onclick:()=>code(i)})));code(0);

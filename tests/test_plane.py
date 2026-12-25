@@ -308,7 +308,7 @@ def test_judge_still_works_without_a_plane():
 
 
 async def test_a_held_request_points_at_the_words_behind_it():
-    p, c = plane(), case("new-account")
+    p, c = plane(pictures="keep"), case("new-account")
     async with serve() as hosts:
         run = p.start("payer", draft(c.task, c.start), "ann")
         async with guarded_browser(run.declaration, host_map=hosts, **run.guard_options) as (_, page):

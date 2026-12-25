@@ -4,9 +4,9 @@ window.Threads = (() => {
   const NS = 'http://www.w3.org/2000/svg';
   const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null && k !== false)); return e; };
   const host = (s) => (s || '').replace(/^https?:\/\//, '');
-  const HUE = {task: 'you', secret: 'you', read: 'page', link: 'page', chosen: 'model', written: 'model', site: 'site', script: 'site'};
+  const HUE = {task: 'you', secret: 'you', known: 'you', vouched: 'you', read: 'page', link: 'page', chosen: 'model', written: 'model', site: 'site', script: 'site'};
   const WHO = {
-    task: () => 'Your words', secret: (l) => `Your vault, ${l.source}`, read: (l) => `Read on ${host(l.source)}`, link: () => 'From the page address',
+    task: () => 'Your words', secret: (l) => `Your vault, ${l.source}`, known: (l) => `Approved before by ${l.source}`, vouched: (l) => `From a page you trust: ${l.source}`, read: (l) => `Read on ${host(l.source)}`, link: () => 'From the page address',
     chosen: (l) => `Picked by the model: ${l.source}`, written: () => 'Written by the model', site: (l, s) => `Already in the form on ${s}`, script: () => 'Added by a page script',
   };
   const money = (amount, code) => {

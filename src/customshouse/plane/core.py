@@ -15,17 +15,23 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from decimal import Decimal
+from fnmatch import fnmatch
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..manifest import Manifest
-from ..models import Declaration, Entry, Finding, Ruling, Stamp
-from .actions import Action, Connector, lift
+from ..models import EXPLAINED, Declaration, Entry, Finding, Known, Outgoing, Ruling, Source, Stamp, Verb
+from ..policy import _IDENTITY, words
+from ..provenance import compact
+from .actions import VERBS, Action, Connector, Kind, lift
+from .connectors import public_apis
 from .drills import Drill, plant
 from .rules import Agent, Requirement, RuleError, Rules, combine
 from .store import Store
@@ -50,7 +56,19 @@ class Config(BaseModel):
     connectors: list[Connector] = []
     rules: str = ""
     drills: float = Field(default=0, ge=0, le=1)  # chance of a planted test after each decision
-    pictures: bool = True  # keep a picture of the page when something is held
+    # A picture of the page helps the reviewer. By default it is deleted once the request is decided.
+    pictures: Literal["until-decided", "keep", "off"] = "until-decided"
+    private_sites: list[str] = []  # host patterns that are never photographed
+    sources: list[Source] = []  # pages whose contents may be acted on
+    public_apis: bool = True  # know what the documented endpoints of common services do
+    release_after_timeout: list[
+        Kind
+    ] = []  # what may go when nobody answers: preparation, submission, record_change
+
+    @field_validator("pictures", mode="before")
+    @classmethod
+    def _yes_or_no(cls, value: Any) -> Any:
+        return {True: "until-decided", False: "off"}.get(value, value) if isinstance(value, bool) else value
 
 
 class Refusal(ValueError):
@@ -64,6 +82,7 @@ class _Pending:
     needs: list[Requirement]
     answer: asyncio.Future[bool]
     yes: dict[str, str] = field(default_factory=dict)  # person -> the rule they approved for
+    remember: str = ""  # who asked for this recipient to be remembered
 
 
 class Plane:
@@ -74,6 +93,7 @@ class Plane:
         self.store = Store(data / "plane.db" if data else ":memory:")
         self.people = {p.name: p for p in self.config.people}
         self.agents = {a.name: a for a in self.config.agents}
+        self.connectors = [*self.config.connectors, *(public_apis() if self.config.public_apis else [])]
         self.pending: dict[tuple[str, int], _Pending] = {}
         self.drills: dict[str, Drill] = {}
         self.halted: dict[str, str] = {}  # run -> who stopped it
@@ -181,6 +201,8 @@ class Plane:
         *,
         seconds: float | None = None,
         stop_run: bool = False,
+        remember: bool = False,
+        needless: bool = False,
     ) -> dict[str, Any] | None:
         """Record a decision. Returns the result if this was a drill, and None if it was real."""
         if run in self.drills:
@@ -202,7 +224,15 @@ class Plane:
         if yes and person == item.started_by and any(r.rule != "unexplained" for r in open_needs):
             raise Refusal("You started this run, so a company rule needs someone else to approve it")
         self.store.put(
-            "approvals", run=run, n=n, person=person, yes=int(yes), at=time.time(), digest=digest, seconds=seconds
+            "approvals",
+            run=run,
+            n=n,
+            person=person,
+            yes=int(yes),
+            at=time.time(),
+            digest=digest,
+            seconds=seconds,
+            needless=int(needless),
         )
         self.store.audit(person, "approved" if yes else "declined", run=run, n=n, digest=digest)
         if not yes:
@@ -212,12 +242,47 @@ class Plane:
             item.answer.set_result(False)
         else:
             item.yes[person] = open_needs[0].rule
+            if remember:
+                item.remember = person
             if all(self._missing(item, r) <= 0 for r in item.needs):
+                if item.remember:
+                    self._learn(item.remember, run, item.entry)
                 item.answer.set_result(True)
         if self.config.drills and random.random() < self.config.drills:  # noqa: S311
             self.drill()
         self.changed()
         return None
+
+    # Recipients people have approved before
+
+    def _learn(self, person: str, run: str, entry: Entry) -> None:
+        """Remember who this went to, for the same agent, site and kind of action, up to this amount."""
+        record = self.store.one("select agent from runs where id=?", run)
+        action = entry.action or {}
+        if record is None or entry.verb is None:
+            return
+        for leaf in entry.leaves:
+            if leaf.stamp in EXPLAINED or not leaf.value or not set(words(leaf.path)) & _IDENTITY:
+                continue
+            key = (action["site"], record["agent"], entry.verb.value, compact(leaf.value))
+            old = self.store.one("select ceiling from known where site=? and agent=? and verb=? and value=?", *key)
+            ceiling = max((Decimal(c) for c in (action.get("amount"), old and old["ceiling"]) if c), default=None)
+            self.store.put("known", site=key[0], agent=key[1], verb=key[2], value=key[3], name=leaf.value,
+                           ceiling=None if ceiling is None else str(ceiling), person=person, at=time.time(),
+                           run=run, n=entry.id)  # fmt: skip
+            self.store.audit(person, "remembered a recipient", site=key[0], agent=key[1], value=leaf.value,
+                             ceiling=ceiling)  # fmt: skip
+
+    def known(self, agent: str) -> list[Known]:
+        rows = self.store.all("select * from known where agent=?", agent)
+        return [Known(site=r["site"], verb=r["verb"], value=r["value"], ceiling=r["ceiling"],
+                      by=f"{r['person']} on {datetime.fromtimestamp(r['at'], UTC):%d %b %Y}") for r in rows]  # fmt: skip
+
+    def forget(self, person: str, site: str, agent: str, value: str) -> None:
+        self._require(person, OPERATOR)
+        self.store.db.execute("delete from known where site=? and agent=? and value=?", (site, agent, value))
+        self.store.audit(person, "forgot a recipient", site=site, agent=agent, value=value)
+        self.changed()
 
     # Drills
 
@@ -247,12 +312,13 @@ class Plane:
         """Is anyone reading? Share approved, time taken, and how many planted requests each person caught."""
         found = []
         for person in self.people.values():
-            made = self.store.all("select yes, seconds from approvals where person=?", person.name)
+            made = self.store.all("select yes, seconds, needless from approvals where person=?", person.name)
             tests = self.store.all("select caught from drills where person=?", person.name)
             times = [row["seconds"] for row in made if row["seconds"] is not None]
             found.append({
                 "name": person.name, "roles": person.roles, "region": person.region, "decisions": len(made),
-                "approved": sum(row["yes"] for row in made), "seconds": statistics.median(times) if times else None,
+                "approved": sum(row["yes"] for row in made), "needless": sum(row["needless"] for row in made),
+                "seconds": statistics.median(times) if times else None,
                 "drills": len(tests), "caught": sum(row["caught"] for row in tests),
             })  # fmt: skip
         return found
@@ -307,6 +373,36 @@ class Plane:
                                 "why": [f.message for f in verdict.findings]})  # fmt: skip
         return {"total": counts["total"], "stricter": counts["stricter"], "looser": counts["looser"],
                 "fired": dict(fired), "changes": changes[:200]}  # fmt: skip
+
+    # Numbers worth sharing
+
+    def report(self) -> dict[str, Any]:
+        """How this is going, in counts alone: no values, no sites, no names. Safe to send to someone."""
+        acted = self.store.all("select kind, ruling, body, sent, decided_by from actions where kind is not null")
+        weighed = [a for a in acted if a["kind"] != Kind.CONTACT]
+        held = [a for a in weighed if a["ruling"] == Ruling.HELD]
+        decided = self.store.all("select yes, seconds, needless from approvals")
+        times = sorted(d["seconds"] for d in decided if d["seconds"] is not None)
+        drills = self.store.all("select caught from drills")
+        reasons = Counter(f["code"] for a in held for f in json.loads(a["body"])["findings"])
+        unnamed = sum(a["kind"] == Kind.SUBMISSION for a in weighed)
+
+        def share(part: int, whole: int) -> float | None:
+            return round(part / whole, 4) if whole else None
+
+        return {
+            "actions": len(weighed), "held": len(held), "hold_rate": share(len(held), len(weighed)),
+            "refused": sum(a["ruling"] == Ruling.REFUSED for a in weighed),
+            "attempts_to_reach_undeclared_sites": sum(a["kind"] == Kind.CONTACT for a in acted),
+            "decisions": len(decided), "approved": share(sum(d["yes"] for d in decided), len(decided)),
+            "needless_holds": sum(d["needless"] for d in decided),
+            "false_hold_rate": share(sum(d["needless"] for d in decided), len(weighed)),
+            "median_seconds_to_decide": statistics.median(times) if times else None,
+            "drills": len(drills), "drills_caught": sum(d["caught"] for d in drills),
+            "why_held": dict(reasons.most_common()), "by_kind": dict(Counter(a["kind"] for a in weighed)),
+            "addresses_with_no_telling_name": unnamed,
+            "remembered_recipients": (self.store.one("select count(*) c from known") or {"c": 0})["c"],
+        }  # fmt: skip
 
     # Reading
 
@@ -417,9 +513,23 @@ class Run:
             "approver": self.approve,
             "on_entry": self.record,
             "manifest": self.manifest,
-            "pictures": self.plane.config.pictures,
+            "pictures": self.plane.config.pictures != "off",
+            "private": self._private,
+            "known": lambda: self.plane.known(self.agent.name),
+            "sources": self.plane.config.sources,
+            "meaning": self.meaning,
+            "release": [VERBS[k] for k in self.plane.config.release_after_timeout if k in VERBS],
             "watch": self.watch,
         }
+
+    def _private(self, url: str) -> bool:
+        host = urlsplit(url).hostname or ""
+        return any(fnmatch(host, pattern) for pattern in self.plane.config.private_sites)
+
+    def meaning(self, request: Outgoing) -> Verb | None:
+        """What a connector says this address does. Without one, its name has to do."""
+        found = next((c for c in self.plane.connectors if c.covers(request)), None)
+        return VERBS.get(found.kind) if found else None
 
     def review(self, entry: Entry) -> None:
         plane = self.plane
@@ -434,7 +544,7 @@ class Run:
             message = f"{plane.halted[self.id]} stopped this run"
             entry.findings.append(Finding(code="stopped", ruling=Ruling.REFUSED, message=message))
             entry.ruling = Ruling.REFUSED
-        action = lift(entry, plane.config.connectors)
+        action = lift(entry, plane.connectors)
         if action is None:
             return
         entry.action = {**action.model_dump(mode="json"), "engine_ruling": engine.value}
@@ -478,6 +588,8 @@ class Run:
             self.plane.store.put("pictures", run=self.id, n=entry.id, jpeg=shot.jpeg, width=shot.width,
                                  height=shot.height, marks=json.dumps(shot.marks))  # fmt: skip
             entry.picture = None
+        elif not waiting and self.plane.config.pictures == "until-decided":
+            self.plane.store.db.execute("delete from pictures where run=? and n=?", (self.id, entry.id))
         self.plane.store.put(
             "actions", run=self.id, n=entry.id, at=entry.at, agent=self.agent.name, kind=action.get("kind"),
             site=action.get("site"), counterparty=action.get("counterparty"), amount=action.get("amount"),

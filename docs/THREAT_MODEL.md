@@ -23,9 +23,13 @@ The proxy exists because interception has holes. While testing we found two, in 
 
 ## Known gaps
 
-**Your words can be used against their meaning.** A value counts as yours when it appears in your task. So "pay Elena 40, not 400" contains 400, and a transfer "from savings to current" can be filled in backwards. Short, specific tasks help. So does a limit.
+**Your words are read by rules, not understood.** "Pay 40, not 400" rules out 400, and a transfer "from savings to current" is held when it is filled in backwards. That works from words like *not*, *except*, *from* and *to*. A task that says the same in an unusual way can still be misread. Short, specific tasks help. So does a limit.
 
-**The guard judges an endpoint by its name.** It reads the address and field names in English, and button labels in about fifteen languages. A connector can state what an endpoint means. `/x9/f` with a button marked "Continue" is treated as an ordinary submission. Any unexplained value in it is still held, but an action with no values may be misjudged.
+**An approval you ask it to remember is trusted.** It covers one agent, one site, one kind of action and one recipient, up to the largest amount you approved. If that account is later taken over, payments to it still go.
+
+**A trusted source is trusted completely.** Anyone who can write on a page listed under `sources` can act with your authority. List pages only your own staff can change, never an inbox.
+
+**The guard judges an endpoint by its name.** It reads the address and field names in English, and button labels in about fifteen languages. The documented endpoints of a dozen common services are built in, and a connector can state what any other means. `/x9/f` with a button marked "Continue" is treated as an ordinary submission. Any unexplained value in it is still held, but an action with no values may be misjudged.
 
 **Reads can have effects.** A GET request counts as an action only if its address says so (`/delete?id=3`). A tracking link that confirms something when opened won't be noticed.
 
@@ -39,16 +43,22 @@ The proxy exists because interception has holes. While testing we found two, in 
 
 **The manifest shows edits, not absence.** Someone who can write the file can cut off its end or replace all of it. Keep the head printed after a run somewhere else if that matters to you.
 
-**Using `Guard` without `guarded_browser`** removes the proxy unless you add one, and leaves service workers on unless you block them. Prefer `guarded_browser`.
+**Using `Guard` by itself** needs an `EgressProxy`, or `without_proxy=True` if something else confines the browser. Service workers stay on unless you block them. Prefer `guarded_browser`.
 
 **The CDP address is a key.** Whoever can reach a session's `cdp_url` can drive that browser, so it listens on loopback only. The model is untrusted, but the agent framework is trusted not to switch off interception on purpose. The egress proxy still applies if it does.
 
-**Tokens are the sign-in.** `serve` makes one per person each time it starts. There is no single sign-on yet, and to listen beyond one machine it insists on an HTTPS address in front.
+**Sign-in is a link or your own proxy.** `serve` makes one link per person each time it starts. For single sign-on, put oauth2-proxy, Cloudflare Access or similar in front and pass `--sso-header`. The proxy proves itself with a shared secret, so it must remove that header from what people send. Beyond one machine, an HTTPS address in front is required.
+
+**Nobody answering means no.** `release_after_timeout` can let small steps go instead: preparations, submissions and record changes. Payments, messages, access and deletions can't be listed.
+
+**Tool calls are trusted to go through the gateway.** `customshouse tools` checks the servers behind it. A client that also has a direct line to one of them goes around it. Reading is told from acting by a tool's name, so a tool called `get_report` that deletes things would pass.
+
+**What the agent says is not checked.** An attack that only changes the answer you read makes no request, so there is nothing to hold.
 
 **Amounts are not converted.** A rule for amounts over 5,000 treats 6,000 yen and 6,000 euros alike unless it also checks `currency`.
 
 **Watch mode is not protection.** It rules on everything and lets everything through, including requests to sites nobody declared. Use it to learn, then switch it off.
 
-**Pictures may show private data.** When a request is held, a picture of the page is kept beside the records so that a reviewer can see it. None is taken in runs that use secrets. Set `pictures: false` to keep none at all.
+**Pictures may show private data.** When a request is held, a picture of the page is kept beside the records so that a reviewer can see it. It is deleted once somebody decides. None is taken in runs that use secrets, or on `private_sites`. See [what is kept](DATA.md).
 
 **Drills can be told apart by someone determined.** They have no picture and no run behind them. They test attention, not a reviewer who is trying to cheat. Tell reviewers that drills exist.

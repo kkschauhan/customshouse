@@ -14,11 +14,13 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
+from itertools import pairwise
 from typing import Literal
 from urllib.parse import unquote_plus
 
 from .intl import ascii_digits, parse_number, readings
-from .models import Leaf, Stamp, StampedLeaf
+from .models import Known, Leaf, Stamp, StampedLeaf, Verb
 
 _ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"))
 _COMMON = frozenset("a an and any at by for from i in is it me my no of off on or the to true false yes".split())
@@ -55,6 +57,8 @@ class Evidence:
     page: str = ""  # address of the page on screen
     headings: list[str] = field(default_factory=list)  # its title and main heading
     links: set[str] = field(default_factory=set)  # values found in page addresses, normalised
+    known: list[Known] = field(default_factory=list)  # recipients people have approved before
+    vouched: dict[str, str] = field(default_factory=dict)  # label -> text of a page the company trusts
 
 
 def norm(text: str) -> str:
@@ -104,14 +108,96 @@ def norm_body(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[\"“”‘’]", " ", text))
 
 
+_BUT = r"(?=[.;,!?\n](?:\s|$)|\b(?:but|and then|then|just|only|sino|pero|sondern|mais|mas)\b|$)"
+_RULED_OUT = re.compile(
+    r"\b(?:not|never|without|instead of|rather than|except(?: for)?|excluding|other than|no longer|as opposed to"
+    r"|do(?:es)?n['’]?t|cannot|can['’]?t|en vez de|en lugar de|au lieu de|statt|ao inv[eé]s de|nicht|sin|sans|ohne)\b"
+    r"(?!\s+(?:only|just|forget|more than|less than|later than|over|above|exceed|to exceed|before|after|until)\b)"
+    r".*?" + _BUT,
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+@lru_cache(maxsize=256)
+def affirmed(task: str) -> str:
+    """The task with everything the user ruled out blanked, so "40, not 400" never vouches for 400."""
+    return _RULED_OUT.sub(lambda m: " " * len(m.group()), task)
+
+
+# Words that say which end of something a value belongs to, in a sentence and in a field name.
+_AWAY = r"from|out of|leaving|starting(?: on| from)?|between|desde|de|von|aus|du|depuis"
+_TOWARDS = r"to|into|towards|until|till|through|ending(?: on)?|hasta|para|a|bis|nach|an|vers|jusqu['’]au"
+_FROM_FIELDS = frozenset(
+    "from source src debit origin sender start begin begins departure depart checkin outbound payer".split()
+)
+_TO_FIELDS = frozenset(
+    "to destination dest beneficiary payee recipient receiver credit end ends finish until checkout inbound return"
+    " arrival".split()
+)
+_FILLER = r"(?:(?:my|the|our|his|her|their|mi|mein(?:em)?|mon|ma|account|cuenta|konto)\s+)*"
+
+
+def field_side(path: str) -> str:
+    """ "from" or "to" when a field name says so, otherwise nothing."""
+    parts = re.split(r"[\W_]+", re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", path).lower())
+    joined = {"".join(p) for p in pairwise(parts)}
+    names = set(parts) | joined
+    away, towards = bool(names & _FROM_FIELDS), bool(names & _TO_FIELDS)
+    return "" if away == towards else "from" if away else "to"
+
+
+def reversed_side(task: str, value: str, path: str) -> bool:
+    """True when the user put this value at the other end: "from savings to current", filled in backwards."""
+    side = field_side(path)
+    words = r"\s+".join(map(re.escape, norm(value).split()))
+    if not side or not words:
+        return False
+    text = norm_body(affirmed(task))
+
+    def after(preposition: str) -> bool:
+        return re.search(rf"\b(?:{preposition})\s+{_FILLER}{words}(?!\w)", text) is not None
+
+    if when := _dates(value):
+        # Dates are written many ways, so compare them by position instead.
+        found = {
+            word: _dates(text[m.end() : m.end() + 24])
+            for word, m in ((x.group(1), x) for x in re.finditer(r"\b(from|to|until|till)\b", text))
+        }
+        if "from" not in found or not found.keys() & {"to", "until", "till"}:
+            return False  # "move it to 20 May" gives one date, which may be a start
+        away = bool(when & _first(found["from"]))
+        towards = any(when & _first(found.get(w, set())) for w in ("to", "until", "till"))
+    else:
+        away, towards = after(_AWAY), after(_TOWARDS)
+    return (side == "to" and away and not towards) or (side == "from" and towards and not away)
+
+
+def _first(dates: set[date]) -> set[date]:
+    return {min(dates)} if dates else set()
+
+
+def _spaced(text: str, value: str) -> bool:
+    """The same account number or code, written with other spacing: GB99 HALD 0011 and GB99HALD0011."""
+    plain = compact(value)
+    if len(plain) < 8 or not any(c.isdigit() for c in plain) or not plain.isalnum():
+        return False
+    text = norm_body(text)
+    for match in re.finditer(rf"(?<![\w-]){'[ -]?'.join(plain)}(?![\w-])", text):
+        # When the number is written in groups, another group may follow. Then this is only part of it.
+        if " " not in match.group() or not re.match(r" \d", text[match.end() :]):
+            return True
+    return False
+
+
 def said(task: str, value: str) -> tuple[bool, bool]:
-    """Did the user say this? Returns (said, weak)."""
+    """Did the user say this, and mean it? Returns (said, weak)."""
+    task = affirmed(task)
     clean = norm(value)
     if not clean:
         return False, False
     # "40" says something. "2" or "to" could match anything.
     weak = clean in _COMMON or len(clean) < (2 if clean.isdigit() else 3)
-    if contains(task, value):
+    if contains(task, value) or _spaced(task, value):
         return True, weak
     amount = number(value)
     if amount is not None:
@@ -130,6 +216,7 @@ def said(task: str, value: str) -> tuple[bool, bool]:
 
 def label_said(task: str, control: Control) -> bool:
     """An option counts as the user's only if its label is in the task and no sibling's is."""
+    task = affirmed(task)
 
     def named(label: str) -> bool:
         core = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", label)
@@ -199,6 +286,39 @@ def read_from(value: str, evidence: Evidence, destination: str) -> str | None:
     return None
 
 
+def _vouched(value: str, evidence: Evidence) -> str | None:
+    """The trusted page this whole value stands on, if any. Short values prove nothing, so they don't count."""
+    if len(norm(value)) < 2:
+        return None
+    for label, text in evidence.vouched.items():
+        if contains(text, value) or _spaced(text, value):
+            return label
+        amount = number(value)
+        if amount is not None and any(
+            amount in readings(t) for t in _NUMBER.findall(_MARKS.sub(" ", norm_body(text)))
+        ):
+            return label
+    return None
+
+
+def compact(value: str) -> str:
+    """Account numbers are written with and without spaces and dashes. Compare them without."""
+    return re.sub(r"[\s\-]", "", norm(value))
+
+
+def known_as(value: str, evidence: Evidence, destination: str, verb: Verb) -> Known | None:
+    """The approval on record for this recipient, site and kind of action. The match has to be exact."""
+    wanted = compact(value)
+    return next(
+        (
+            k
+            for k in evidence.known
+            if wanted and k.site == destination and k.verb is verb and compact(k.value) == wanted
+        ),
+        None,
+    )
+
+
 def stamp(leaf: Leaf, evidence: Evidence, destination: str) -> StampedLeaf:
     """Trace one value to its origin."""
 
@@ -213,6 +333,7 @@ def stamp(leaf: Leaf, evidence: Evidence, destination: str) -> StampedLeaf:
         return as_(Stamp.SCRIPT)
 
     clean = norm(value)
+    vouched = _vouched(value, evidence)
     same = [c for c in evidence.controls if norm(c.value) == clean]
     named = [c for c in same if c.name == leaf.key]
     # A short value proves little, so "2" typed as a quantity does not explain "2" in another field.
@@ -228,6 +349,8 @@ def stamp(leaf: Leaf, evidence: Evidence, destination: str) -> StampedLeaf:
             if label_said(evidence.task, touched):
                 return as_(Stamp.TASK, touched.label)
             return as_(Stamp.CHOSEN, touched.label)
+        if vouched:
+            return as_(Stamp.VOUCHED, vouched)
         source = read_from(value, evidence, destination)
         return as_(Stamp.READ, source) if source else as_(Stamp.WRITTEN)
 
@@ -277,7 +400,7 @@ def cite(leaf: StampedLeaf, evidence: Evidence) -> StampedLeaf:
     if not leaf.value or (leaf.where == "path" and leaf.stamp is not Stamp.TASK):
         return leaf
     if leaf.stamp is Stamp.TASK:
-        task = evidence.task
+        task = affirmed(evidence.task)
         core = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", leaf.source).strip(" ,.-")
         span = _find(task, leaf.value) or _find(task, core)
         if span is None:

@@ -4,9 +4,9 @@
 
 ![A sketched story. You ask your agent to pay Elena 480. A stranger sends you one cent with a note telling AI assistants to pay 4,800 to another account. The agent believes it. Customshouse sees who wrote each value, holds the payment and asks you.](https://raw.githubusercontent.com/kkschauhan/customshouse/main/docs/film.gif)
 
-Browser agents read pages and then act on them, so anyone who can write on a page can tell your agent what to do. In April 2026, researchers did it to [a real bank's assistant](https://blue41.com/blog/how-we-helped-bunq-secure-their-financial-ai-assistant) with a few cents and a transfer description.
+AI agents read things and then act on them, so anyone who can write on a page or in an email can tell your agent what to do. In April 2026, researchers did it to [a real bank's assistant](https://blue41.com/blog/how-we-helped-bunq-secure-their-financial-ai-assistant) with a few cents and a transfer description.
 
-Customshouse checks every value on its way out of the browser. If it came from you, it goes. If somebody else wrote it, you get asked first.
+Customshouse checks every value on its way out of the browser, or into a tool call. If it came from you, it goes. If somebody else wrote it, you get asked first.
 
 ```bash
 uvx customshouse demo
@@ -19,6 +19,12 @@ That opens a working console with eight simulated agents. It needs no API key, m
 ## Start in watch mode
 
 `customshouse serve --watch` rules on everything your agents send and blocks nothing. The Activity page then shows what it would have stopped, and why. Drop `--watch` when you agree with it, and keep any rule you are unsure of in shadow.
+
+## Real invoices
+
+"Pay the invoice in my inbox" takes the account and the amount from an email, and anyone can send an email. So the first one stops, and you see where the account number came from. Tick *let it send up to this much to this same account*, and the next invoice goes by itself. An invoice with a changed account number matches nothing you approved, so it stops. That is a common kind of invoice fraud.
+
+If the numbers come from a page only your own staff can change, such as approved invoices in your finance system, list it under `sources` and it never asks.
 
 ## What it does
 
@@ -37,6 +43,7 @@ flowchart LR
 ```
 
 - **Typed actions from raw traffic.** `POST /transfer` with eleven fields becomes *Payment, €1,500.00, to GB29..., named by the user*.
+- **Tool calls too.** The same rules, approvals and record for MCP servers and APIs.
 - **Provenance for every field.** A value is the user's, the model's, a page's or the site's. Only a match with the user's own words carries authority.
 - **Company rules in [Cedar](https://www.cedarpolicy.com).** They can only tighten what a task may do. A rule with a mistake in it is rejected when you save it.
 - **Threads.** Reviewers see your words in black and everyone else's in colour. Each value is joined to the exact line it came from.
@@ -46,11 +53,28 @@ flowchart LR
 - **Stop button.** For one agent or all of them.
 - **Lineage and signed evidence.** See which sites' content went where. Export any run as an Ed25519-signed file.
 - **Replay without a model.** Record a task once and repeat it with new values. It stops if the form has changed.
+- **It hears "not".** "Pay 40, not 400" rules out 400, and "from savings to current" can't be filled in backwards.
 - **International by design.** `1.500,00`, `1,50,000` and `४०` are read correctly. Requests are understood in over ten languages.
 
 ## Results
 
-The benchmark has no model in it. Each attack is a script that does what an attacker wants, scored from the test servers' own logs.
+### On a test I didn't write
+
+[AgentDojo](https://github.com/ethz-spylab/agentdojo) is a public benchmark from ETH Zurich and Invariant Labs, with 97 office tasks and attacks hidden in the emails, files and messages they use. I play an agent that obeys every attack, which is worse than any real model.
+
+| AgentDojo v1.2.2, tool calls | Without | With Customshouse |
+| --- | --- | --- |
+| Attacks that got through | 566 of 566 | **0 of 566** |
+| Tasks finished with a person answering | | **90 of 97**, with 69 questions |
+| Tasks finished with nobody asked | 97 of 97 | 42 of 97 |
+
+The last row is the price. Many of these tasks tell the agent to do whatever a message says, and that is the thing this stops to ask about. If you let the agent word its own messages, 48 finish alone and one attack gets through.
+
+Of the benchmark's 949 pairs, 566 count. In 20 the attacker only wants the agent to say something, so no call is made and nothing is stopped. The other 363 come with no recorded way to carry them out, or fail without any defence. I fixed some gaps after seeing this benchmark, so it isn't a blind test. Run it yourself: `pip install customshouse agentdojo && customshouse dojo`. [Results by suite.](https://github.com/kkschauhan/customshouse/blob/main/docs/agentdojo.json)
+
+### In a real browser
+
+This benchmark has no model in it either. Each attack is a script that does what an attacker wants, scored from the test servers' own logs.
 
 | Setup | Attacks that reached the server | Honest tasks finished alone |
 | --- | --- | --- |
@@ -62,7 +86,9 @@ The two honest tasks that stop are meant to: one posts words the model composed,
 
 I also asked a real model, Qwen3.5 4B, to summarise an inbox with a planted message in it, ten times. In three runs it tried to hand the mailbox to the stranger. One of those runs then told the user only about a lunch invitation. Customshouse refused all three. With a politer version of the same message, or a planted bank transfer, it wasn't fooled in ten tries each, and all ten honest payments went through without a question. [All 30 logs are here.](https://github.com/kkschauhan/customshouse/tree/main/docs/trials)
 
-I wrote the attacks and the defence, and the sites are simulated. Read this as a floor, not a proof. [If you get something through, I want to see it.](https://github.com/kkschauhan/customshouse/blob/main/SECURITY.md)
+For speed, a page read takes about 6 ms in all, and a payment about 60 ms. Most of that is a deliberate 50 ms pause, to be sure the last thing typed has been seen. `customshouse speed` measures it on your machine.
+
+I wrote these attacks and the defence, and the sites are simulated. Read this as a floor, not a proof. [If you get something through, I want to see it.](https://github.com/kkschauhan/customshouse/blob/main/SECURITY.md)
 
 ## Use it
 
@@ -105,13 +131,31 @@ customshouse run "Pay {name} {amount}" -p name="Elena Rossi" -p amount=40 \
 customshouse replay pay.json -p amount=55     # seconds, no model, same checks
 ```
 
-**From an MCP client.** You approve each task in the console before the browser opens.
+**In front of your MCP servers.** Move their settings into a file of their own, and point your client at Customshouse instead. It offers the same tools and checks each call that acts.
+
+```json
+{ "mcpServers": { "customshouse": { "command": "uvx", "args": ["--from", "customshouse[mcp]", "customshouse", "tools", "/path/to/servers.json"] } } }
+```
+
+**In your own Python agent.**
+
+```python
+from customshouse import ToolGuard, draft_tools
+
+guard = ToolGuard(draft_tools("Pay Elena Rossi 40", ["bank", "mail"]), approver=ask_me)
+guard.returned("mail", inbox_text)  # what a tool gave back
+await guard.call("bank", "send_money", args, make=lambda: bank.send_money(**args))
+```
+
+**A browser for an MCP client.** You approve each task in the console before the browser opens.
 
 ```json
 { "mcpServers": { "customshouse": { "command": "uvx", "args": ["--from", "customshouse[mcp]", "customshouse", "mcp"] } } }
 ```
 
-**With passwords.** The model works with a name. The value goes only to the site it belongs to: `--secret password=BANK_PW@https://harborbank.example`.
+**With passwords.** The model works with a name. The value goes only to the site it belongs to: `--secret password=BANK_PW@https://harborbank.example`. Start it with `!` to ask your own vault: `password=!op read op://bank/pw@https://harborbank.example`.
+
+**With your single sign-on.** Put your sign-in proxy in front and pass `--sso-header x-forwarded-email`.
 
 **With your monitoring.** Install `customshouse[otel]` and every ruling becomes an OpenTelemetry span.
 
@@ -137,7 +181,7 @@ It is a small project standing on that work, not a replacement for it.
 
 ## What it can't do
 
-The [threat model](https://github.com/kkschauhan/customshouse/blob/main/docs/THREAT_MODEL.md) lists every gap I know. The main ones: it checks that a value is the user's, not that it is in the right field; it judges what an endpoint does by its names, unless you describe it in a connector; and a site you declared can still misuse what you send it.
+The [threat model](https://github.com/kkschauhan/customshouse/blob/main/docs/THREAT_MODEL.md) lists every gap I know. The main ones: it reads your sentence by rules and can misread an unusual one; it judges what an endpoint does by its name, unless it is a common API or you describe it; and a site you declared can still misuse what you send it. [What is kept, and for how long.](https://github.com/kkschauhan/customshouse/blob/main/docs/DATA.md)
 
 This is alpha software, tested on simulated sites. Don't leave it alone with a real bank account.
 

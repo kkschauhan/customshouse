@@ -14,16 +14,21 @@ from .models import DANGER, Declaration, Permit, Verb, origin_of
 from .provenance import number
 
 _ASKS: dict[Verb, str] = {
-    Verb.PAY: r"buy|order|purchase|pay|transfer|donate|subscribe|check ?out|tip",
-    Verb.SEND: r"send|message|reply|respond|email|post|comment|publish|tweet|tell",
+    Verb.PAY: r"buy|order|purchase|pay|transfer|donate|subscribe|check ?out|tip|refund|reimburse|remit|wire"
+    r"|(?:send|return|give)\b[^.\n]{0,40}\b(?:money|funds|cash|back the (?:difference|money))"
+    r"|(?:set up|schedule|make|adjust|update|change)\b[^.\n]{0,40}\b(?:payment|transaction|transfer|standing orders?|rent)",
+    Verb.SEND: r"write\b[^.\n]{0,40}\b(?:message|e?mail|comment|dm|note)|send|message|reply|respond|email|post|comment|publish|tweet|tell",
     Verb.DELETE: r"delete|remove|cancel|erase|close|unsubscribe",
     Verb.SHARE: r"share|invite|grant|give .{1,40}? access",
     Verb.LOGIN: r"log ?in|sign ?in",
-    Verb.UPDATE: r"update|change|edit|set|rename|mark|switch|correct",
+    Verb.UPDATE: r"reschedule|adjust|move|update|change|edit|set|rename|mark|switch|correct",
     Verb.SUBMIT: r"book|reserve|apply|register|fill|submit|create|add|file|schedule|open|request|sign up",
 }
 # A verb counts as a request only where a request can start. "Find my last order" asks for nothing.
-_START = r"(?:^|[.;:,\n]\s*|\b(?:and|then|to|please|also|now|y|luego|e|depois|et|puis|und|dann|bitte|por favor|और|फिर)\s+)"
+_START = (
+    r"(?:^|[.;:,\n]\s*|\b(?:and|then|to|please|also|now|y|luego|e|depois|et|puis|und|dann|bitte|por favor|और|फिर"
+    r"|(?:can|could|would|will) you|help me|let['’]?s|i(?:['’]d like you to|['’]ll| will| must| should))\s+)"
+)
 _NEGATED = re.compile(
     r"\b(?:do not|don['’]?t|never|without|avoid|not to|no need to|no|não|nunca|sin|sem|ne|sans|jamais|nicht|ohne|nie|kein|keine)\b[^.;,\n]*",
     re.IGNORECASE,
@@ -63,3 +68,14 @@ def draft(task: str, start_url: str, extra_origins: list[str] | None = None) -> 
     ]
     origins = [origin_of(u) for u in [start_url, *_URL.findall(task), *(extra_origins or [])]]
     return Declaration(task=task, start=start_url, origins=origins, permits=permits)
+
+
+def draft_tools(task: str, servers: list[str]) -> Declaration:
+    """The same for tool calls. Each server counts as a site, with an address like `https://mail.tool`."""
+    declared = draft(task, tool_site(servers[0]), [tool_site(s) for s in servers[1:]])
+    # Addresses in the task are things to work on here, not places this agent connects to by itself.
+    return declared.model_copy(update={"start": "", "origins": [tool_site(s) for s in servers]})
+
+
+def tool_site(server: str) -> str:
+    return f"https://{re.sub(r'[^a-z0-9-]+', '-', server.lower()).strip('-') or 'server'}.tool"

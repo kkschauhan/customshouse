@@ -17,7 +17,8 @@ create table if not exists actions (
   run text, n integer, at real, agent text, kind text, site text, counterparty text, amount text, currency text,
   ruling text, sent integer, decided_by text, body text, primary key (run, n));
 create index if not exists actions_at on actions (at desc);
-create table if not exists approvals (run text, n integer, person text, yes integer, at real, digest text, seconds real);
+create table if not exists approvals (run text, n integer, person text, yes integer, at real, digest text, seconds real,
+  needless integer not null default 0);
 create table if not exists drills (id text primary key, person text, caught integer, at real, seconds real);
 create table if not exists pictures (run text, n integer, jpeg blob, width integer, height integer, marks text,
   primary key (run, n));
@@ -25,6 +26,8 @@ create table if not exists rules (version integer primary key autoincrement, tex
 create table if not exists audit (seq integer primary key autoincrement, at real, person text, what text, body text,
   seal text);
 create table if not exists stops (agent text primary key, person text, at real, reason text);
+create table if not exists known (site text, agent text, verb text, value text, name text, ceiling text,
+  person text, at real, run text, n integer, primary key (site, agent, verb, value));
 """
 
 
@@ -33,6 +36,8 @@ class Store:
         self.db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.executescript("pragma journal_mode=wal;" + _TABLES)
+        if "needless" not in {c["name"] for c in self.all("pragma table_info(approvals)")}:  # made by 0.1.0
+            self.db.execute("alter table approvals add column needless integer not null default 0")
 
     def all(self, sql: str, *args: Any) -> list[dict[str, Any]]:
         return [dict(r) for r in self.db.execute(sql, args)]
