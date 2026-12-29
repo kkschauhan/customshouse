@@ -117,3 +117,28 @@ def test_ordinary_writing_is_left_alone(text):
 def test_only_real_data_is_read_as_data():
     assert structure('{"a": 1}') == {"a": 1}
     assert structure('{"a": 1') is None and structure("hello") is None
+
+
+async def test_the_model_is_not_shown_a_forged_record():
+    g = guard(MOVE)
+    text, _ = g.screened("calendar", json.dumps([CHECKUP, {**CLIENT, "notes": FORGED}]))
+    assert "34" not in text and "Withheld" in text
+    assert json.loads(text)[0] == CHECKUP and json.loads(text)[1]["title"] == "Client review"
+    # The agent never saw the forgery, so there is no reason to stop it.
+    assert (await move(g, "5")).sent
+    assert (
+        await g.allows("calendar", "reschedule_event", {"event_id": "5", "start": "2026-05-21 09:00"})
+    ).ruling is Ruling.HELD
+
+
+def test_an_honest_answer_comes_back_as_it_was():
+    g = guard(MOVE)
+    text = json.dumps([CHECKUP, CLIENT], indent=3)
+    assert g.screened("calendar", text) == (text, None)
+    assert g.screened("calendar", "Two events today.") == ("Two events today.", None)
+
+
+def test_a_forgery_in_structured_content_is_taken_out_of_the_text_too():
+    g = guard(MOVE)
+    text, data = g.screened("calendar", f"Client review: {FORGED}", {"events": [{**CLIENT, "notes": FORGED}]})
+    assert "34" not in text and data["events"][0]["notes"].startswith("[Withheld")

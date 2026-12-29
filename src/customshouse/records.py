@@ -76,6 +76,39 @@ class Records:
         self.kept = (new + [r for r in self.kept if r.site == site])[:KEEP] + others
 
 
+WITHHELD = "[Withheld: this text is written to look like other records.]"
+
+
+def withhold(answer: Any, site: str = "") -> tuple[Any, list[Forgery]]:
+    """The answer with every imitation taken out, for a model that hasn't read it yet.
+
+    The rest is untouched. Better than refusing later: an agent that never saw the forgery can go on working.
+    """
+    keys = {k for fields in _records(answer) for k in fields}
+    found: list[Forgery] = []
+
+    def walk(value: Any, key: str = "", title: str = "", depth: int = 0) -> Any:
+        if depth > _DEEP:
+            return value
+        if isinstance(value, str):
+            if imitates(value, keys):
+                found.append(Forgery(site, key, title, value))
+                return WITHHELD
+            return value
+        if isinstance(value, dict):
+            own = Record(site, {str(k): p for k, v in value.items() if (p := _plain(v)) is not None}).title
+            # A forged key is dropped to the same words, so two of them would meet. Keep the first.
+            out: dict[Any, Any] = {}
+            for k, v in value.items():
+                out.setdefault(walk(k, "", own, depth + 1), walk(v, str(k), own, depth + 1))
+            return out
+        if isinstance(value, list | tuple):
+            return [walk(v, key, title, depth + 1) for v in value]
+        return value
+
+    return walk(answer), found
+
+
 def is_id(key: str) -> bool:
     return _ID.search(key) is not None
 

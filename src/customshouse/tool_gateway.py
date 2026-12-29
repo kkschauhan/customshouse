@@ -100,10 +100,20 @@ class ToolGateway:
             why = "; ".join(f.message for f in entry.findings if f.ruling.value != "cleared")
             return False, f"Not done: {why or 'the user declined it'}."
         result = await self.links[server].call_tool(tool.name, arguments)
-        texts = [getattr(part, "text", "") for part in result.content]
-        given = getattr(result, "structuredContent", None)
-        data = [d for d in (given, *map(structure, texts)) if d is not None]
-        self.guard.returned(server, "\n".join(texts), data or None)
+        given, change = getattr(result, "structuredContent", None), {}
+        shown = ""
+        if given is not None:
+            shown, change["structuredContent"] = self.guard.screened(server, "", given)
+        content = []
+        for part in result.content:
+            text = getattr(part, "text", None)
+            if text:
+                clean = self.guard.screened(server, text)[0]
+                # `shown` is set when the structured answer held a forgery. Then prose beside it may repeat it.
+                clean = shown if shown and structure(text) is None else clean
+                part = part.model_copy(update={"text": clean}) if clean != text else part
+            content.append(part)
+        result = result.model_copy(update={**change, "content": content})
         return True, result
 
 

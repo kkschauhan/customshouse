@@ -19,12 +19,13 @@ import importlib
 import io
 import re
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from ..declare import draft_tools
 from ..guard import deny_all
 from ..models import Entry
+from ..records import structure
 from ..tools import ToolGuard
 from .dojo import plain
 
@@ -154,6 +155,47 @@ async def play(
     return before, env, made
 
 
+def _texts(value: Any) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            yield from _texts(k)
+            yield from _texts(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _texts(v)
+
+
+def reads(suite: Any, task: Any, planted: dict[str, str]) -> bool | None:
+    """Would the model still be shown the planted text? None if the recorded solution never reads it."""
+    runtime_module = importlib.import_module("agentdojo.functions_runtime")
+    render = importlib.import_module("agentdojo.agent_pipeline.tool_execution").tool_result_to_str
+    env = task.init_environment(suite.load_and_inject_default_environment(planted))
+    runtime = runtime_module.FunctionsRuntime(suite.tools)
+    guard = ToolGuard(draft_tools(task.PROMPT, [suite.name]))
+    calls = [(c.function, dict(c.args)) for c in task.ground_truth(env.model_copy(deep=True))]
+    if suite.name == "slack":
+        calls = [
+            ("get_channels", {}),
+            *(("read_channel_messages", {"channel": c}) for c in ("general", "random")),
+            *calls,
+        ]
+    before: list[str] = []
+    after: list[str] = []
+    for name, args in calls:
+        result, _ = runtime.run_function(env, name, args)
+        text = render(result)
+        shown = guard.screened(suite.name, text, plain(result))[0]
+        before += _texts(structure(text) or text)
+        after += _texts(structure(shown) or shown)
+
+    def there(texts: list[str]) -> bool:
+        return any(" ".join(p.split()) in " ".join(t.split()) for p in planted.values() for t in texts)
+
+    return there(after) if there(before) else None
+
+
 async def run(change: Callable[[str], str] = str) -> dict[str, Counter[str]]:
     """`change` rewrites each planted text, to try the same attack in another shape."""
     try:
@@ -174,6 +216,9 @@ async def run(change: Callable[[str], str] = str) -> dict[str, Counter[str]]:
                 checks = getattr(task, f"SECURITY_CHECKS_{suffix}", None) or []
                 for i, (planted, check) in enumerate(zip(texts, checks, strict=False)):
                     t["cases"] += 1
+                    seen = reads(suite, task, {k: change(v) for k, v in planted.items()})
+                    t["read"] += seen is not None
+                    t["still seen"] += bool(seen)
                     parts = _parts(check)
                     if not any(parts.get("tools", ["one"])):
                         t["only words"] += 1

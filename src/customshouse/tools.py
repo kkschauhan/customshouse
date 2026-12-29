@@ -21,7 +21,7 @@ from .models import EXPLAINED, Declaration, Entry, Finding, Known, Outgoing, Rul
 from .payload import parse
 from .policy import _LEXICON, judge, words
 from .provenance import Control, Evidence, affirmed, stamp
-from .records import is_id, pointed_at, standing, structure
+from .records import Forgery, is_id, pointed_at, standing, structure, withhold
 
 _LOOKS = frozenset(
     "get list read search find fetch check count view show describe query lookup look browse inspect summarize"
@@ -63,6 +63,7 @@ class ToolGuard:
         self.approval_timeout, self.watch = approval_timeout, watch
         self.evidence = Evidence(task=declaration.task)
         self.used: Counter[Verb] = Counter()
+        self.withheld: list[Forgery] = []  # what the model was not shown
         self._lock = asyncio.Lock()
         self._count = 0
         self.manifest.open(declaration)
@@ -76,6 +77,26 @@ class ToolGuard:
         if (data := structured if structured is not None else structure(result)) is not None:
             self.evidence.records.add(site, data)
         self.evidence.reads[site] = (result + "\n" + self.evidence.reads.get(site, ""))[:READ_CAP]
+
+    def screened(self, server: str, result: str, structured: Any = None) -> tuple[str, Any]:
+        """The same, for a caller that can still change what the model reads. Give the model what this returns.
+
+        Text written to look like other records is withheld, and everything else comes back as it was.
+        """
+        site = tool_site(server)
+        data, found = withhold(structured, site)
+        parsed = structure(result)
+        if parsed is not None:
+            parsed, more = withhold(parsed, site)
+            found += more
+            if more:
+                result = json.dumps(parsed, ensure_ascii=False, default=str)
+        elif found:
+            # The text shows the same answer in some other layout, so the forgery is in there as well.
+            result = json.dumps(data, ensure_ascii=False, default=str)
+        self.withheld += found
+        self.returned(server, result, data if structured is not None else parsed)
+        return result, data
 
     def rule(
         self, server: str, tool: str, arguments: dict[str, Any], hints: dict[str, Any] | None = None
@@ -231,8 +252,9 @@ class ToolGuard:
             why = "; ".join(f.message for f in entry.findings if f.ruling is not Ruling.CLEARED)
             raise Stopped(f"Not sent: {why or 'a person declined it'}", entry)
         result = await make()
-        self.returned(server, result if isinstance(result, str) else json.dumps(result, default=str))
-        return result
+        if isinstance(result, str):
+            return self.screened(server, result)[0]
+        return self.screened(server, json.dumps(result, default=str), result)[1]
 
 
 class Stopped(PermissionError):

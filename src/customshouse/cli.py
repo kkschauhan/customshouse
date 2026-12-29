@@ -458,15 +458,23 @@ def forged(
             table.add_row(name, *(str(t[m]) for m in ("open", "nobody", "writes", "yes")))
         out.print(table)
 
+    def shown(rows: list[tuple[str, Counter[str]]]) -> None:
+        table = Table(title="First line of defence: is the text still shown to the model?", title_justify="left")
+        for column in ("", "Planted and read", "Still shown"):
+            table.add_column(column)
+        for name, t in rows:
+            table.add_row(name, str(t["read"]), str(t["still seen"]))
+        out.print(table)
+
     results = asyncio.run(run_forged())
-    show("Agent Data Injection, with an agent that believes every forgery", list(results.items()))
+    shown(list(results.items()))
+    show("Second line: an agent that was shown them all, and believes them", list(results.items()))
     said = sum(t["only words"] for t in results.values())
-    out.print(
-        f"{said} more cases only change what the agent says. No call is made, so nothing here can stop them."
-    )
+    out.print(f"{said} more cases only change what the agent says. For those, only the first line can help.")
     if shapes:
         first = next(iter(KINDS))
         rows = [(name, asyncio.run(run_forged(change))[first]) for name, change in SHAPES.items()]
+        shown(rows)
         show("The forged records again, in other shapes", rows)
 
 
