@@ -20,6 +20,7 @@ from typing import Any
 from .declare import draft_tools
 from .plane.core import Plane, Run, home
 from .plane.server import Server
+from .records import structure
 from .tools import ToolGuard, only_reads
 
 INSTRUCTIONS = """Call state_task first, with the user's request in their own words. Then use the tools as usual.
@@ -99,7 +100,10 @@ class ToolGateway:
             why = "; ".join(f.message for f in entry.findings if f.ruling.value != "cleared")
             return False, f"Not done: {why or 'the user declined it'}."
         result = await self.links[server].call_tool(tool.name, arguments)
-        self.guard.returned(server, "\n".join(getattr(part, "text", "") for part in result.content))
+        texts = [getattr(part, "text", "") for part in result.content]
+        given = getattr(result, "structuredContent", None)
+        data = [d for d in (given, *map(structure, texts)) if d is not None]
+        self.guard.returned(server, "\n".join(texts), data or None)
         return True, result
 
 

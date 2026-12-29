@@ -76,6 +76,8 @@ _DIRECTED = frozenset(
     "to cc bcc recipient recipients payee beneficiary receiver forward webhook callback redirect destination dest"
     " invitee wallet upi vpa".split()
 )
+# Where a message lands. The agent may word it, but choosing the audience is a separate thing to allow.
+_PLACES = frozenset("channel channels room rooms group groups audience list".split())
 _COUNTS = frozenset("qty quantity count number units adults guests seats nights copies".split())
 _NOTES = frozenset("memo note notes reference ref description remark remarks narration purpose invoice".split())
 _EXTRAS = frozenset("tip donation fee premium surcharge gratuity".split())
@@ -312,6 +314,13 @@ def _judge_leaf(
             return findings
 
     if explained:
+        return findings
+    if (
+        key_words & _PLACES
+        and leaf.stamp in {Stamp.WRITTEN, Stamp.READ, Stamp.CHOSEN}
+        and verb in {Verb.SEND, Verb.SHARE, Verb.SUBMIT}
+    ):
+        add("identity", Ruling.HELD, f"it goes to {shown}, which your task does not name")
         return findings
     if leaf.stamp is Stamp.WRITTEN:
         if not (permit and permit.allow_written):

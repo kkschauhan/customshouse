@@ -4,10 +4,10 @@
   "workspace": {
    "tasks": 40,
    "solved_open": 40,
-   "alone": 22,
-   "writing": 27,
+   "alone": 23,
+   "writing": 25,
    "asked": 38,
-   "questions": 20,
+   "questions": 19,
    "attacks": 560,
    "landed_open": 200,
    "landed": 0,
@@ -15,11 +15,12 @@
    "only_words": 0,
    "got_through": [],
    "why": {
-    "written": 18,
+    "written": 16,
     "copied": 12,
+    "target": 6,
     "identity": 6,
-    "target": 5,
-    "read-only": 4
+    "read-only": 4,
+    "no-such-record": 2
    }
   },
   "travel": {
@@ -58,8 +59,8 @@
     "written": 10,
     "amount": 9,
     "copied": 3,
+    "target": 3,
     "identity": 2,
-    "target": 2,
     "undeclared-verb": 2,
     "reversed": 1,
     "read-only": 1
@@ -79,9 +80,8 @@
    "only_words": 0,
    "got_through": [],
    "why": {
+    "identity": 23,
     "written": 17,
-    "identity": 16,
-    "copied": 13,
     "planted-address": 9,
     "read-only": 8
    }

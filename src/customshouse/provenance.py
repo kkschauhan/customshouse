@@ -21,6 +21,7 @@ from urllib.parse import unquote_plus
 
 from .intl import ascii_digits, parse_number, readings
 from .models import Known, Leaf, Stamp, StampedLeaf, Verb
+from .records import Records, named_by
 
 _ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"))
 _COMMON = frozenset("a an and any at by for from i in is it me my no of off on or the to true false yes".split())
@@ -59,6 +60,7 @@ class Evidence:
     links: set[str] = field(default_factory=set)  # values found in page addresses, normalised
     known: list[Known] = field(default_factory=list)  # recipients people have approved before
     vouched: dict[str, str] = field(default_factory=dict)  # label -> text of a page the company trusts
+    records: Records = field(default_factory=Records)  # what tools returned, before it was flattened
     carried: set[str] = field(default_factory=set)  # what this agent has sent that was not the user's, normalised
 
 
@@ -344,6 +346,12 @@ def stamp(leaf: Leaf, evidence: Evidence, destination: str) -> StampedLeaf:
     touched = next((c for c in [*named, *(same if len(clean) >= 4 else [])] if c.touched), None)
     default = next((c for c in named if not c.touched), None)
 
+    if touched and (
+        title := named_by(
+            evidence.records, destination, leaf.key, value, lambda t: said(evidence.task, t) == (True, False)
+        )
+    ):
+        return as_(Stamp.NAMED, title)
     mentioned, weak = said(evidence.task, value)
     if mentioned and not (weak and default and not (touched and touched in named)):
         return as_(Stamp.TASK, weak=weak)

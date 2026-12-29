@@ -8,7 +8,7 @@ from .policy import judge
 from .provenance import Control, Evidence
 from .tools import Stopped, ToolGuard
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 __all__ = [
     "Control",
     "Declaration",

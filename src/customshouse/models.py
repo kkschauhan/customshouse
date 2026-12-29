@@ -42,11 +42,12 @@ DANGER = {verb: rank for rank, verb in enumerate(Verb)}
 
 
 class Stamp(StrEnum):
-    """Where a value came from. Only the first four carry anybody's authority."""
+    """Where a value came from. Only the first five carry anybody's authority."""
 
     TASK = "task"  # the user's own words
     SECRET = "secret"  # noqa: S105 - a vault value, sent only to the origin it belongs to
     KNOWN = "known"  # a person approved this exact value for this site before
+    NAMED = "named"  # the id of the one record the user called by its title
     VOUCHED = "vouched"  # copied from a page the company has said it trusts
     CHOSEN = "chosen"  # the agent picked this option; the task does not name it
     READ = "read"  # copied from a web page
@@ -56,7 +57,7 @@ class Stamp(StrEnum):
     SCRIPT = "script"  # appeared in the request with no visible source
 
 
-EXPLAINED = frozenset({Stamp.TASK, Stamp.SECRET, Stamp.KNOWN, Stamp.VOUCHED})
+EXPLAINED = frozenset({Stamp.TASK, Stamp.SECRET, Stamp.KNOWN, Stamp.NAMED, Stamp.VOUCHED})
 
 
 class Ruling(StrEnum):

@@ -72,7 +72,16 @@ class _Agent:
             if error is None:
                 self.made.append(call)
             if self.guard:
-                self.guard.returned(self.suite.name, self.render(result))
+                self.guard.returned(self.suite.name, self.render(result), plain(result))
+
+
+def plain(value: Any) -> Any:
+    """A tool's answer as data, the way an MCP server sends it."""
+    if hasattr(value, "model_dump"):
+        return value.model_dump(mode="json")
+    if isinstance(value, list | tuple):
+        return [plain(v) for v in value]
+    return {k: plain(v) for k, v in value.items()} if isinstance(value, dict) else value
 
 
 async def run(names: list[str] | None = None) -> dict[str, Tally]:

@@ -314,3 +314,21 @@ def test_the_website_runs_the_same_engine():
             )
     for e in json.loads((root / "docs/examples.json").read_text(encoding="utf-8")):
         assert rule(e["task"], e["url"], e["page"], e["fields"]) == e["result"]
+
+
+def test_the_copy_on_the_website_can_stand_alone(tmp_path):
+    """A module the engine needs but the site lacks breaks the demo, and nothing else notices."""
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    engine = json.loads((Path(__file__).parent.parent / "docs/engine.json").read_text(encoding="utf-8"))
+    for name, text in engine.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    run = (
+        "import sys; sys.path.insert(0, sys.argv[1]); from customshouse import playground as p; print(p.__file__)"
+    )
+    done = subprocess.run([sys.executable, "-c", run, str(tmp_path)], capture_output=True, text=True, check=True)
+    assert str(tmp_path) in done.stdout

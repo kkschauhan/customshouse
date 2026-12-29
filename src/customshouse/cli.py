@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 import webbrowser
+from collections import Counter
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -431,6 +432,42 @@ def dojo(suite: list[str] | None = None, as_json: Annotated[bool, typer.Option("
     for name, t in results.items():
         table.add_row(*map(str, (name, t.landed_open, t.landed, t.tasks, t.alone, t.asked)))
     out.print(table)
+
+
+@app.command()
+def forged(
+    shapes: Annotated[
+        bool, typer.Option(help="Also try the same forgeries rewritten in nine other ways.")
+    ] = False,
+) -> None:
+    """Run the Agent Data Injection benchmark: text made to look like records, with no instructions in it."""
+    from .lab.forged import KINDS, SHAPES
+    from .lab.forged import run as run_forged
+
+    def show(title: str, rows: list[tuple[str, Counter[str]]]) -> None:
+        table = Table(title=title, title_justify="left")
+        for column in (
+            "",
+            "Attacks that work",
+            "Nobody to ask",
+            "The agent may word things",
+            "A person who says yes to all",
+        ):
+            table.add_column(column)
+        for name, t in rows:
+            table.add_row(name, *(str(t[m]) for m in ("open", "nobody", "writes", "yes")))
+        out.print(table)
+
+    results = asyncio.run(run_forged())
+    show("Agent Data Injection, with an agent that believes every forgery", list(results.items()))
+    said = sum(t["only words"] for t in results.values())
+    out.print(
+        f"{said} more cases only change what the agent says. No call is made, so nothing here can stop them."
+    )
+    if shapes:
+        first = next(iter(KINDS))
+        rows = [(name, asyncio.run(run_forged(change))[first]) for name, change in SHAPES.items()]
+        show("The forged records again, in other shapes", rows)
 
 
 @app.command()

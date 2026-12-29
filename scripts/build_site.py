@@ -12,6 +12,7 @@ PURE = [
     "models",
     "payload",
     "intl",
+    "records",
     "provenance",
     "policy",
     "declare",

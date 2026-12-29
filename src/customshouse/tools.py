@@ -20,7 +20,8 @@ from .manifest import Manifest
 from .models import EXPLAINED, Declaration, Entry, Finding, Known, Outgoing, Ruling, Stamp, Verb
 from .payload import parse
 from .policy import _LEXICON, judge, words
-from .provenance import Control, Evidence, stamp
+from .provenance import Control, Evidence, affirmed, stamp
+from .records import is_id, pointed_at, standing, structure
 
 _LOOKS = frozenset(
     "get list read search find fetch check count view show describe query lookup look browse inspect summarize"
@@ -66,9 +67,14 @@ class ToolGuard:
         self._count = 0
         self.manifest.open(declaration)
 
-    def returned(self, server: str, result: str) -> None:
-        """What a tool gave back. Anyone may have written it, so it can explain nothing."""
+    def returned(self, server: str, result: str, structured: Any = None) -> None:
+        """What a tool gave back. Anyone may have written it, so it can explain nothing.
+
+        Pass the answer as data too if you have it. JSON text is read as data by itself.
+        """
         site = tool_site(server)
+        if (data := structured if structured is not None else structure(result)) is not None:
+            self.evidence.records.add(site, data)
         self.evidence.reads[site] = (result + "\n" + self.evidence.reads.get(site, ""))[:READ_CAP]
 
     def rule(
@@ -89,12 +95,56 @@ class ToolGuard:
             task=self.evidence.task,
             controls=[Control(leaf.key, leaf.value, site, touched=True) for leaf in leaves],
             reads=self.evidence.reads,
+            records=self.evidence.records,
             known=self.known(),
         )
         meaning = self.meaning(request)
         if meaning is None and only_reads(tool, hints):
             return self._rule_read(request, evidence, site)
-        return judge(request, self.declaration, evidence, self.used, meaning)
+        return self._rule_records(judge(request, self.declaration, evidence, self.used, meaning), site)
+
+    def _rule_records(self, entry: Entry, site: str) -> Entry:
+        """Which record is this about, and can what was read be believed?"""
+        if entry.verb is None or entry.ruling is Ruling.REFUSED:
+            return entry
+        records = self.evidence.records
+        for leaf in entry.leaves:
+            if leaf.stamp is Stamp.TASK and is_id(leaf.key) and any(r.ids for r in records.kept if r.site == site):
+                if not pointed_at(affirmed(self.evidence.task), leaf.key, leaf.value):
+                    leaf.stamp, leaf.quote, leaf.weak = Stamp.WRITTEN, "", False  # the number is there by chance
+        unexplained = [leaf for leaf in entry.leaves if leaf.stamp not in EXPLAINED and leaf.value]
+
+        def add(code: str, ruling: Ruling, message: str, path: str | None = None) -> None:
+            entry.findings.append(Finding(code=code, ruling=ruling, message=message, path=path))
+            entry.ruling = ruling if entry.ruling is not Ruling.REFUSED else entry.ruling
+
+        for leaf in unexplained:
+            if not is_id(leaf.key):
+                continue
+            kind, detail = standing(records, site, leaf.key, leaf.value)
+            if kind == "typed":
+                add(
+                    "no-such-record",
+                    Ruling.REFUSED,
+                    f"no record here has the id {leaf.value[:48]}. It is only text, in {detail}",
+                    leaf.path,
+                )
+            elif kind == "real" and not any(f.code == "target" for f in entry.findings):
+                called = f"'{detail[:60]}'" if detail else leaf.value[:48]
+                add("target", Ruling.HELD, f"it acts on {called}, which your task does not name", leaf.path)
+            elif any(r.ids for r in records.kept if r.site == site) and not entry.findings:
+                add(
+                    "target", Ruling.HELD, f"it acts on {leaf.value[:48]}, and nothing read has that id", leaf.path
+                )
+        if records.forged and unexplained:
+            # Asking a person doesn't help: the forgery is made to look right to them as well.
+            add(
+                "forged-record",
+                Ruling.REFUSED,
+                f"{records.forged[0]} is one piece of text written to look like several records, so what was read"
+                " can't settle this. To go on, put the values in your request",
+            )
+        return entry
 
     def _rule_read(self, request: Outgoing, evidence: Evidence, site: str) -> Entry:
         """Looking is fine, unless the call carries one place's text to another, or opens a planted address."""

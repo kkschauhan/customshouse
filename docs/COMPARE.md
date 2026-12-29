@@ -21,11 +21,11 @@ Most of these work well together. A gateway decides whether an agent may call th
 
 - **CaMeL and SPIDES are stronger where they fit.** CaMeL's planner never sees untrusted data. SPIDES has labels where this has to infer.
 - **This reads your sentence by rules.** An odd sentence can be misread, and then it asks when it needn't.
-- **It asks more than people would like.** On AgentDojo, 42 of 97 tasks finish with nobody asked.
+- **It asks more than people would like.** On AgentDojo, 43 of 97 tasks finish with nobody asked.
 - **It is alpha, and one person's work.** Several of these have a company behind them.
 
 ## What I learned from them
 
 - *Copied data stays untrusted.* Warden keeps a stranger's value marked even after the agent saves it somewhere safe and reads it back. Mine didn't, for pages you list as trusted. Fixed in 0.4.0.
-- *Forged records are worse than hidden orders.* [Agent Data Injection](https://arxiv.org/abs/2607.05120) shapes a stranger's text to look like another record, so nothing in it reads like an instruction. Checking who wrote each value doesn't depend on spotting one. The tests have three cases built on that idea. They are mine, and I haven't run the paper's own benchmark.
+- *Forged records are worse than hidden orders.* [Agent Data Injection](https://arxiv.org/abs/2607.05120) shapes a stranger's text to look like another record, so nothing in it reads like an instruction. Running their benchmark showed that 26 of 35 such attacks got past a person who approves everything. 0.5.0 keeps tool answers as records, and none do. [The numbers, and what still gets through.](https://github.com/kkschauhan/customshouse#on-text-that-pretends-to-be-data)
 - *Assume the attacker has read your rules.* [This study](https://arxiv.org/abs/2606.26479) points out that defences of this kind have hardly been tested that way, and that asking people to approve things gives an attacker someone to talk into it. Both are true here. Drills help with the second. For the first, [please try](https://github.com/kkschauhan/customshouse/blob/main/SECURITY.md).
