@@ -56,7 +56,7 @@ flowchart LR
 - **Tool calls too.** The same rules, approvals and record for MCP servers and APIs.
 - **Page tools too.** Chrome is trying out [WebMCP](https://webmachinelearning.github.io/webmcp/), where a page hands your agent functions to call. Those arguments never pass through a field, so they are easy to miss. They get the same check as anything typed.
 - **Provenance for every field.** A value is the user's, the model's, a page's or the site's. Only a match with the user's own words carries authority.
-- **Company rules in [Cedar](https://www.cedarpolicy.com).** They can only tighten what a task may do. A rule with a mistake in it is rejected when you save it.
+- **Company rules in [Cedar](https://www.cedarpolicy.com).** They can only tighten what a task may do. A rule with a mistake in it is rejected when you save it. The Cedar project [lists Customshouse](https://github.com/cedar-policy/cedar-awesome) among the projects that use it to protect agents.
 - **Threads.** Reviewers see your words in black and everyone else's in colour. Each value is joined to the exact line it came from.
 - **Drills.** Now and then a planted request joins the queue, to check that the people approving are reading. It can never be sent.
 - **Policy testing.** Run a changed rule against everything already recorded, or leave it in shadow, before you switch it on.
