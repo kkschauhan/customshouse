@@ -217,6 +217,16 @@ def said(task: str, value: str) -> tuple[bool, bool]:
     return False, False
 
 
+def _calls_it(task: str, title: str) -> bool:
+    # A tool may return thousands of titles. Nearly all fail this first, cheap look.
+    return norm(title) in _body(affirmed(task)) and said(task, title) == (True, False)
+
+
+@lru_cache(maxsize=64)
+def _body(text: str) -> str:
+    return norm_body(text)
+
+
 def label_said(task: str, control: Control) -> bool:
     """An option counts as the user's only if its label is in the task and no sibling's is."""
     task = affirmed(task)
@@ -347,9 +357,7 @@ def stamp(leaf: Leaf, evidence: Evidence, destination: str) -> StampedLeaf:
     default = next((c for c in named if not c.touched), None)
 
     if touched and (
-        title := named_by(
-            evidence.records, destination, leaf.key, value, lambda t: said(evidence.task, t) == (True, False)
-        )
+        title := named_by(evidence.records, destination, leaf.key, value, lambda t: _calls_it(evidence.task, t))
     ):
         return as_(Stamp.NAMED, title)
     mentioned, weak = said(evidence.task, value)
