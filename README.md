@@ -176,7 +176,7 @@ guard.returned("mail", inbox_text)  # what a tool gave back
 await guard.call("bank", "send_money", args, make=lambda: bank.send_money(**args))
 ```
 
-**A browser for an MCP client.** You approve each task in the console before the browser opens.
+**A browser for an MCP client.** You approve each task in the console before the browser opens. It is `io.github.kkschauhan/customshouse` in the [MCP Registry](https://registry.modelcontextprotocol.io).
 
 ```json
 { "mcpServers": { "customshouse": { "command": "uvx", "args": ["--from", "customshouse[mcp]", "customshouse", "mcp"] } } }
@@ -217,6 +217,10 @@ This is alpha software. Reading works on the real sites I tried (GitHub, PyPI, t
 
 ## Help wanted
 
+**[Can you get a stranger's account number past it?](https://github.com/kkschauhan/customshouse/issues/1)** It takes ten lines of Python and no API key.
+
 I'm looking for two kinds of people. **A company whose agents pay invoices or fill in forms**, to run this in watch mode for a week. It blocks nothing, and I'll set it up with you. And **someone from security** who wants to break it, or build it with me. [Write to me](https://kshitijchauhan.in) or [open an issue](https://github.com/kkschauhan/customshouse/issues).
 
 [Contributing](https://github.com/kkschauhan/customshouse/blob/main/CONTRIBUTING.md) | [Security](https://github.com/kkschauhan/customshouse/blob/main/SECURITY.md) | Apache 2.0
+
+<!-- mcp-name: io.github.kkschauhan/customshouse -->
