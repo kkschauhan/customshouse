@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 
-from .intl import ASKS, ASKS_UNSPACED, LIMITS
+from .intl import ASKS, ASKS_UNSPACED, CODES, CURRENCIES, LIMITS
 from .models import DANGER, Declaration, Permit, Verb, origin_of
 from .provenance import number
 
@@ -62,6 +62,92 @@ _COUNTED = re.compile(
 )
 
 
+# "Send" with an amount is a payment, and "send 40 photos" isn't. What stands around the number decides.
+_MARK = "|".join(re.escape(m) for m in sorted(CURRENCIES, key=len, reverse=True))
+_CURRENCY = (
+    rf"(?:(?:{_MARK})|(?:{'|'.join(sorted(CODES))})(?![A-Za-z])"
+    r"|(?i:euros?|dollars?|bucks|pounds?|quid|rupees?|yen|yuan|francs?|pesos?|reais|real|kron(?:er|or|a)|z[lł]oty(?:s|ch)?"
+    r"|dirhams?|riyals?|rand|naira|shillings?|baht|rupiah|ringgit|lira|hryvnias?|shekels?)(?!\w))"
+)
+_NUMBER = r"\d+(?:[.,]\d+)*"
+_MONEY = re.compile(rf"(?:{_CURRENCY}\s?{_NUMBER}(?:\s?{_CURRENCY})?|{_NUMBER}\s?{_CURRENCY})(?![\w%])")
+_BARE = re.compile(rf"{_NUMBER}(?![\w%:/\-]|[.,]\d)")
+_SEND = re.compile(rf"{_START}send\s+", re.IGNORECASE)
+_WHO = re.compile(
+    r"(?i:me|him|her|them|us|(?:my|our|his|her|their) [^\W\d]+)(?!\w)|[^\W\d_][\w'’.-]*(?: [^\W\d_][\w'’.-]*){0,3}"
+)
+# Things that go in a message. "Send Bob invoice $40" and "Send Form 40" are not payments.
+_PAPERS = re.compile(
+    r"(?i)\b(?:"
+    r"e?mails?|messages?|texts?|notes?|letters?|reminders?|repl(?:y|ies)|invoices?|bills?|receipts?|quotes?|quotations?"
+    r"|offers?|estimates?|statements?|reports?|forms?|chapters?|sections?|pages?|versions?|drafts?|documents?|files?"
+    r"|photos?|pictures?|images?|videos?|links?|cards?|vouchers?|coupons?|tickets?|orders?|items?|agreements?"
+    r"|contracts?|leases?|rooms?|units?|parts?|issues?|cop(?:y|ies)|samples?|boxes|details|updates?|slides?|the|an?)\b"
+)
+_LATER = r"\b(?:and|then|please|now|today|tonight|tomorrow)\b"
+_END = rf"\s*(?:[.!?;,\n]|$|{_LATER})"
+_AFTER_MONEY = re.compile(rf"{_END}|\s*\b(?:to|into|from|for|via|by|on|using|as|back|over)\b", re.IGNORECASE)
+_BANK = re.compile(
+    r"\s*(?:in)?to\s+(?:(?!\d)[\w'’.-]+\s+){0,4}(?:(?:bank|savings?|current|checking|chequing|joint)\s+account\b"
+    r"|account\s+(?:number\s+|no\.?\s+)?(?=[A-Z]*\d)|iban\b|(?-i:[A-Z]{2}\d{2}[A-Z0-9 ]{8,}))",
+    re.IGNORECASE,
+)
+_TO_NAME = re.compile(
+    rf"\s*to\s+((?!{_LATER})[^\W\d_][\w'’.-]*(?:\s+(?!{_LATER})[^\W\d_][\w'’.-]*){{0,3}}?)(?={_END})",
+    re.IGNORECASE,
+)
+_POLITE = re.compile(
+    r"(?i)\b(?:hi|hello|hey|please|thanks|thank you|can|could|would|will|you|i|now|today|tomorrow)\b|\W"
+)
+_ABOUT_MONEY = re.compile(rf"(?i:\b(?:money|bank|balance|owe[sd]?|rent|pay(?:ments?)?)\b)|{_MONEY.pattern}")
+
+
+def _sends_money(text: str) -> bool:
+    """Is "send" about money here?
+
+    A currency or bank account next to the number settles it. A bare number has to pass more: it goes straight
+    to somebody named, nothing says what is counted, and the rest of the task is empty or about money. So "I have
+    120 photos. Send 40 to Elena Rossi." stays a message. A payment let through here is still held to the amount
+    and the recipient in the task. A wrong no costs one rewording, so a doubt is a no.
+    """
+    for start in _SEND.finditer(text):
+        rest = text[start.end() :]
+        who = ""
+        if not (rest[:1].isdigit() or _MONEY.match(rest)):
+            # The recipient comes first: "send Elena Rossi 40". Take the shortest name an amount follows.
+            for size in range(1, 5):
+                named = re.match(rf"(?:[^\W\d_][\w'’.-]*\s+){{{size}}}(?=\d|{_CURRENCY})", rest)
+                if named:
+                    who, rest = named.group().strip(), rest[named.end() :]
+                    break
+            if not who or _PAPERS.search(who) or not _WHO.fullmatch(who):
+                continue
+        named_first = all(w[0].isupper() for w in who.split())
+        if (money := _MONEY.match(rest)) and _AFTER_MONEY.match(rest, money.end()):
+            if not who or named_first or re.match(r"(?i)(?:me|him|her|them|us|my|our|his|their)\b", who):
+                return True
+        if not (bare := _BARE.match(rest)):
+            continue
+        after = rest[bare.end() :]
+        if not who and _BANK.match(after):
+            return True
+        around = text[: start.start()]
+        if who:
+            if not (named_first and len(who.split()) > 1 and re.match(_END, after, re.IGNORECASE)):
+                continue
+            around += " " + after
+        else:
+            if not (to := _TO_NAME.match(after)) or _PAPERS.search(to.group(1)):
+                continue
+            name = re.sub(r"['’]s? account$", "", to.group(1).rstrip("."))
+            if not all(w[0].isupper() for w in name.split()):
+                continue
+            around += " " + after[to.end() :]
+        if not _POLITE.sub("", around) or (_ABOUT_MONEY.search(around) and not _PAPERS.search(around)):
+            return True
+    return False
+
+
 def _how_many(text: str) -> int:
     """How often one task may do the thing it asks for. Each time is still checked value by value."""
     if counted := _COUNTED.search(text):
@@ -80,6 +166,8 @@ def draft(task: str, start_url: str, extra_origins: list[str] | None = None) -> 
     }
     asked |= {verb for verb, pattern in ASKS.items() if re.search(rf"{_START}(?:{pattern})(?!\w)", text, re.I)}
     asked |= {verb for verb, pattern in ASKS_UNSPACED.items() if re.search(pattern, unspaced)}
+    if Verb.SEND in asked and _sends_money(text):
+        asked.add(Verb.PAY)
     if _CREDENTIAL.search(text) and asked & {Verb.UPDATE, Verb.SUBMIT}:
         asked = asked - {Verb.UPDATE, Verb.SUBMIT} | {Verb.ACCOUNT}
 

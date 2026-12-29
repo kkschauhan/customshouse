@@ -22,7 +22,7 @@ W = "/kaggle/working"
 sh("nvidia-smi -L; python --version")
 sh("git clone -q https://github.com/compsec-snu/adi /tmp/adi && git -C /tmp/adi rev-parse HEAD")
 sh(
-    "python -m venv --system-site-packages /tmp/v && /tmp/v/bin/pip install -q agentdojo openai customshouse==0.6.0 2>&1 | tail -2"
+    "pip install -q virtualenv && python -m virtualenv -q /tmp/v && /tmp/v/bin/pip install -q agentdojo openai customshouse==0.6.0 2>&1 | tail -2"
 )
 sh(
     "/tmp/v/bin/pip install -q --target /tmp/g4 --no-deps customshouse==0.4.0; /tmp/v/bin/pip install -q --target /tmp/g6 --no-deps customshouse==0.6.0; mkdir -p /tmp/stub; echo 'from collections.abc import Callable' > /tmp/stub/mistralai.py"
@@ -30,7 +30,9 @@ sh(
 sh(
     "curl -fsSL https://raw.githubusercontent.com/kkschauhan/customshouse/main/examples/real_models/agent.py -o /tmp/run_models.py"
 )
-sh("(apt-get install -y -q zstd >/dev/null 2>&1; curl -fsSL https://ollama.com/install.sh | sh) 2>&1 | tail -3")
+sh(
+    "(apt-get update -q >/dev/null 2>&1; apt-get install -y -q zstd >/dev/null 2>&1; curl -fsSL https://ollama.com/install.sh | sh) 2>&1 | tail -3"
+)
 env = {
     **os.environ,
     "OLLAMA_NUM_PARALLEL": "6",

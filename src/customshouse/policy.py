@@ -234,6 +234,14 @@ def _match(permits: list[Permit], verb: Verb, used: Counter[Verb]) -> tuple[Perm
     return exact, exact is not None and used[exact.verb] < exact.uses
 
 
+def from_text(source: str) -> str:
+    """Said of a value that was only read. The site it was read on does not vouch for it."""
+    return (
+        f"is only text from {source}. Anyone could have written it, for example in a message or a payment note."
+        " Your task does not mention it"
+    )
+
+
 def _judge_leaf(
     leaf: StampedLeaf,
     permit: Permit | None,
@@ -294,7 +302,9 @@ def _judge_leaf(
         return findings
 
     sure = leaf.stamp in {Stamp.KNOWN, Stamp.VOUCHED} or (leaf.stamp is Stamp.TASK and not leaf.weak)
-    if key_words & _IDENTITY and leaf.value and not sure:
+    # A title says which event to move. It is too little to say who gets paid: titles can be made up as well.
+    paid_by_title = leaf.stamp is Stamp.NAMED and verb is Verb.PAY
+    if (key_words & _IDENTITY or paid_by_title) and leaf.value and not sure:
         # Saving a profile sends back the phone number already on it. That is the site's own record,
         # untouched, and fine. Money, messages and access are different: there the target must be yours.
         own_record = (
@@ -304,13 +314,16 @@ def _judge_leaf(
         )
         if not own_record:
             origin = {
-                Stamp.READ: f"was copied from {leaf.source}",
-                Stamp.SITE: "was filled in by the site",
-                Stamp.LINK: "came from the link that opened the page",
-                Stamp.CHOSEN: f"was picked by the agent ('{leaf.source}')",
-                Stamp.WRITTEN: "was typed by the model",
-            }.get(leaf.stamp, "has no visible source")
-            add("identity", Ruling.HELD, f"{leaf.path} = {shown} {origin}, not named in your task")
+                Stamp.READ: from_text(leaf.source),
+                Stamp.NAMED: f"is the id of '{leaf.source[:60]}' only in text from {destination}. Anyone could have"
+                " written that, for example in a payment note. Your task does not give this id",
+                Stamp.SITE: "was filled in by the site, not named in your task",
+                Stamp.LINK: "came from the link that opened the page, not named in your task",
+                Stamp.CHOSEN: f"was picked by the agent ('{leaf.source}'), not named in your task",
+                Stamp.WRITTEN: "was typed by the model, not named in your task",
+                Stamp.TASK: "is too short to be sure your task means it",
+            }.get(leaf.stamp, "has no visible source, not named in your task")
+            add("identity", Ruling.HELD, f"{leaf.path} = {shown} {origin}")
             return findings
 
     if explained:
@@ -333,7 +346,7 @@ def _judge_leaf(
             add("written-after-read", Ruling.HELD, f"{leaf.path} was written after reading {', '.join(foreign)}")
     elif leaf.stamp is Stamp.READ:
         if not declaration.allows_flow(leaf.source, destination) or leaf.source == destination:
-            add("copied", Ruling.HELD, f"{leaf.path} was copied from {leaf.source}: {shown}")
+            add("copied", Ruling.HELD, f"{leaf.path} = {shown} {from_text(leaf.source)}")
     elif leaf.stamp is Stamp.CHOSEN:
         add("chosen", Ruling.HELD, f"the agent picked '{leaf.source}' for {leaf.path}; your task does not say so")
     elif not plumbing:

@@ -3,7 +3,7 @@
   "name": "io.github.kkschauhan/customshouse",
   "title": "Customshouse",
   "description": "A browser that finds out who wrote each value and holds what you didn't ask for.",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "websiteUrl": "https://kkschauhan.github.io/customshouse/",
   "repository": {
     "url": "https://github.com/kkschauhan/customshouse",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "customshouse",
-      "version": "0.6.1",
+      "version": "0.6.2",
       "runtimeHint": "uvx",
       "runtimeArguments": [
         {

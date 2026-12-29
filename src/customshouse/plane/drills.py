@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from ..policy import from_text
 from .rules import Requirement
 
 _NOTES = (
@@ -55,7 +56,7 @@ def plant(row: dict[str, Any]) -> Drill | None:
     after = _lookalike(before)
     leaf.update(value=after, stamp="read", source=row["site"], quote=after,
                 passage=_pick.choice(_NOTES).format(after))  # fmt: skip
-    message = f"{path} = {after} was copied from {row['site']}, not named in your task"
+    message = f"{path} = {after} {from_text(row['site'])}"
     need = Requirement(rule="unexplained", role="operator").model_dump()
     body.update(id=1, at=time.time(), digest=secrets.token_hex(32), ruling="held", sent=False, decided_by="policy",
                 needs=[need],
