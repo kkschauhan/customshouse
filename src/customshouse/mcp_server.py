@@ -23,6 +23,14 @@ INSTRUCTIONS = """A browser that inspects every request before it leaves. Call o
 in their own words, then look and act. Requests your user did not ask for are not sent, and the reply says why."""
 
 
+async def get_browser() -> None:
+    """Install Chromium if it is missing. Stdout belongs to the MCP client, so nothing is printed there."""
+    process = await asyncio.create_subprocess_exec(
+        sys.executable, "-m", "playwright", "install", "chromium", stdout=asyncio.subprocess.DEVNULL
+    )
+    await process.wait()
+
+
 class Session:
     def __init__(self) -> None:
         self.stack: AsyncExitStack | None = None
@@ -46,6 +54,7 @@ class Session:
         assert self.stack
         if not await plane.consent(run):
             return "The user declined."
+        await get_browser()
         browser = guarded_browser(run.declaration, headless=False, **run.guard_options)
         guard, page = await self.stack.enter_async_context(browser)
         self.hands = Hands(guard, page)
@@ -59,7 +68,8 @@ class Session:
             outcome = await asyncio.wait_for(asyncio.shield(self.opening), 45)
         except TimeoutError:
             return (
-                "Still waiting for the user to approve the declaration. Ask them to check the Customshouse window."
+                "Still waiting for the user to approve the declaration. Ask them to check the Customshouse window. "
+                "The first time, the browser is also downloaded, which takes a minute."
             )
         return self.hands or outcome
 
