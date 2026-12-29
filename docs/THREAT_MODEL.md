@@ -29,6 +29,10 @@ The proxy exists because interception has holes. While testing we found two, in 
 
 **A trusted source is trusted completely.** Anyone who can write on a page listed under `sources` can act with your authority. List pages only your own staff can change, never an inbox.
 
+Text the agent itself put on a trusted page doesn't become trusted, so it can't paste a stranger's account number there and pay it. That is remembered for one run. If an earlier run, or another agent, wrote it there, it counts as the page's own.
+
+**Page tools (WebMCP) are a moving target.** When a page offers its own tools, the guard learns what the agent handed to each one, and what came back. This is tested in Chromium 159 with `document.modelContext`. The December 2026 draft renames it to `window.toolManager`, which the guard also covers but no browser I have can test. Forms offered as tools through attributes are not covered. Whatever happens, the request that follows is still checked, but a short value with no visible author can then pass as the page's own.
+
 **The guard judges an endpoint by its name.** It reads the address and field names in English, and button labels in about fifteen languages. The documented endpoints of a dozen common services are built in, and a connector can state what any other means. `/x9/f` with a button marked "Continue" is treated as an ordinary submission. Any unexplained value in it is still held, but an action with no values may be misjudged.
 
 **Reads can have effects.** A GET request counts as an action only if its address says so (`/delete?id=3`). A tracking link that confirms something when opened won't be noticed.

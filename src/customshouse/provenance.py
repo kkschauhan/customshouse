@@ -59,6 +59,7 @@ class Evidence:
     links: set[str] = field(default_factory=set)  # values found in page addresses, normalised
     known: list[Known] = field(default_factory=list)  # recipients people have approved before
     vouched: dict[str, str] = field(default_factory=dict)  # label -> text of a page the company trusts
+    carried: set[str] = field(default_factory=set)  # what this agent has sent that was not the user's, normalised
 
 
 def norm(text: str) -> str:
@@ -289,6 +290,9 @@ def read_from(value: str, evidence: Evidence, destination: str) -> str | None:
 def _vouched(value: str, evidence: Evidence) -> str | None:
     """The trusted page this whole value stands on, if any. Short values prove nothing, so they don't count."""
     if len(norm(value)) < 2:
+        return None
+    # A trusted page proves nothing about words the agent put there itself.
+    if any(contains(c, value) or _spaced(c, value) for c in evidence.carried):
         return None
     for label, text in evidence.vouched.items():
         if contains(text, value) or _spaced(text, value):

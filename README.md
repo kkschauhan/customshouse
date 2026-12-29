@@ -54,6 +54,7 @@ flowchart LR
 - **It won't pay twice.** The same sum to the same party within a week stops and asks.
 - **Typed actions from raw traffic.** `POST /transfer` with eleven fields becomes *Payment, €1,500.00, to GB29..., named by the user*.
 - **Tool calls too.** The same rules, approvals and record for MCP servers and APIs.
+- **Page tools too.** Chrome is trying out [WebMCP](https://webmachinelearning.github.io/webmcp/), where a page hands your agent functions to call. Those arguments never pass through a field, so they are easy to miss. They get the same check as anything typed.
 - **Provenance for every field.** A value is the user's, the model's, a page's or the site's. Only a match with the user's own words carries authority.
 - **Company rules in [Cedar](https://www.cedarpolicy.com).** They can only tighten what a task may do. A rule with a mistake in it is rejected when you save it.
 - **Threads.** Reviewers see your words in black and everyone else's in colour. Each value is joined to the exact line it came from.
@@ -186,12 +187,9 @@ A rule sees the agent, its team and region, the kind of action, the site, `amoun
 
 ## How it differs
 
-- **[CaMeL](https://arxiv.org/abs/2503.18813)** (Google DeepMind) introduced this way of thinking for agents that call tools. Its planner can't look at untrusted data, which is hard on open web pages.
-- **[SPIDES](https://arxiv.org/abs/2610.24277)** (Microsoft) brings information-flow control to browser agents. It rules on clicks and keystrokes, using labels that site owners add to their pages. Customshouse needs no labels, and rules on the request, where hidden fields and page scripts have already done their work.
-- **Tool-call gateways**, such as Policy in Amazon Bedrock AgentCore, also use Cedar, for calls that already have a schema. Use both: they cover your APIs, this covers the browser.
-- **Approve-before-send tools** hold a request and ask you. Customshouse tells you which field is the problem, and asks only when there is one.
+Most agent security tools decide which tools an agent may use, or look for text that reads like an attack. This one asks who wrote each value. [CaMeL](https://arxiv.org/abs/2503.18813) from Google DeepMind and [FIDES](https://github.com/microsoft/fides) and [SPIDES](https://arxiv.org/abs/2610.24277) from Microsoft ask the same question, with a planner of their own or with labels that tools and site owners add. Customshouse needs neither, so it works on sites you don't control.
 
-It is a small project standing on that work, not a replacement for it.
+[Side by side, including where the others are better.](https://github.com/kkschauhan/customshouse/blob/main/docs/COMPARE.md)
 
 ## What it can't do
 

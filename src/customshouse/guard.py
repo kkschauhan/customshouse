@@ -28,7 +28,20 @@ from playwright.async_api import (
 from playwright.async_api import Error as PlaywrightError
 
 from .manifest import Manifest
-from .models import DANGER, Declaration, Entry, Finding, Known, Outgoing, Picture, Ruling, Source, Verb, origin_of
+from .models import (
+    DANGER,
+    Declaration,
+    Entry,
+    Finding,
+    Known,
+    Outgoing,
+    Picture,
+    Ruling,
+    Source,
+    Stamp,
+    Verb,
+    origin_of,
+)
 from .payload import parse
 from .policy import SAFE_METHODS, STATIC, judge
 from .provenance import Control, Evidence, carries, norm
@@ -151,6 +164,33 @@ WATCHER = r"""
 """
 
 
+# A page can offer its own tools to an agent (WebMCP). What the agent hands to one goes straight to the page's
+# script and never through a field, so the browser would take it for the page's own data. This tells the guard
+# first. Chrome has the API as document.modelContext; the December 2026 draft calls it window.toolManager.
+PAGE_TOOLS = r"""
+(() => {
+  const tell = window.__chTool;
+  if (!tell) return;
+  for (const kind of ['ModelContext', 'ToolManager']) {
+    const proto = globalThis[kind]?.prototype, register = proto?.registerTool;
+    if (!register) continue;
+    Object.defineProperty(proto, 'registerTool', {configurable: false, writable: false, value: function (tool, ...rest) {
+      if (typeof tool?.execute !== 'function') return register.call(this, tool, ...rest);
+      const run = tool.execute;
+      const text = (v) => typeof v === 'string' ? v : JSON.stringify(v ?? {}) ?? '';
+      const told = Object.create(tool, {execute: {value: async function (input, ...more) {
+        await tell({tool: String(tool.name), input: text(input)});
+        const result = await run.call(tool, input, ...more);
+        await tell({tool: String(tool.name), output: text(result)});
+        return result;
+      }}});
+      return register.call(this, told, ...rest);
+    }});
+  }
+})();
+"""
+
+
 class Unguarded(RuntimeError):
     pass
 
@@ -229,7 +269,9 @@ class Guard:
     async def attach(self) -> Guard:
         self.manifest.open(self.declaration)
         await self.context.expose_binding("__chReport", self._report)
+        await self.context.expose_binding("__chTool", self._page_tool)
         await self.context.add_init_script(CLOSE_GAPS)
+        await self.context.add_init_script(PAGE_TOOLS)
         await self.context.add_init_script(WATCHER)
         self.context.on("response", self._remember)
         await self.context.route_web_socket("**/*", self._socket)
@@ -273,6 +315,20 @@ class Guard:
         if state["text"] and state["text"] not in seen:
             self.evidence.reads[origin] = (state["text"] + "\n" + seen)[:READ_CAP]
 
+    def _page_tool(self, source: dict[str, Any], call: dict[str, Any]) -> None:
+        """What the agent hands to a page's tool is as much its doing as what it types. What comes back, it has read."""
+        origin = origin_of(source["frame"].url)
+        if origin not in self.declaration.origins:
+            return
+        if "output" in call:
+            self.evidence.reads[origin] = (call["output"] + "\n" + self.evidence.reads.get(origin, ""))[:READ_CAP]
+            return
+        self._control_used = str(call["tool"])[:200]
+        body = str(call["input"]).encode()
+        given = Outgoing(method="POST", url=f"{origin}/", body=body, content_type="application/json")
+        for leaf in parse(given):
+            self._typed[(origin, leaf.key, leaf.value)] = Control(leaf.key, leaf.value, origin, touched=True)
+
     def _remember(self, response: Response) -> None:
         origin = origin_of(response.url)
         if origin in self.declaration.origins and "json" in response.headers.get("content-type", ""):
@@ -301,6 +357,7 @@ class Guard:
             headings=self.evidence.headings,
             known=self.known(),
             vouched=dict(self.evidence.vouched),
+            carried=self.evidence.carried,
         )
 
     # The wire
@@ -461,6 +518,12 @@ class Guard:
         return Picture(jpeg=jpeg, width=width, height=height, marks=marks)
 
     def _record(self, entry: Entry) -> None:
+        if entry.sent and entry.consequential:
+            self.evidence.carried |= {
+                norm(x.value)
+                for x in entry.leaves
+                if x.stamp in {Stamp.READ, Stamp.WRITTEN} and len(norm(x.value)) > 1
+            }
         self.manifest.add(entry)
         if self.on_entry:
             self.on_entry(entry)
@@ -540,6 +603,7 @@ async def guarded_browser(
     context_options: dict[str, Any] | None = None,
     cdp_port: int | None = None,
     upstream_proxy: str | None = None,
+    browser_args: Iterable[str] = (),
     **guard_options: Any,
 ) -> AsyncIterator[tuple[Guard, Page]]:
     """A browser with both walls up: the guard on its requests and the proxy on its connections."""
@@ -552,6 +616,7 @@ async def guarded_browser(
             "--disable-blink-features=SharedWorker",
             "--dns-prefetch-disable",
             "--disable-quic",
+            *browser_args,
         ],
     }
     context_args = {"service_workers": "block", "accept_downloads": False, **(context_options or {})}
